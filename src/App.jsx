@@ -23,8 +23,10 @@ const Menu = ({ name, items }) => (
 export default function App() {
   const [saved] = useState(load);
   const [p, setP] = useState({ clips: saved.clips ?? [], captions: saved.captions ?? [],
-    music: saved.music ?? null, library: saved.library ?? saved.clips ?? [] });
-  const { clips, captions, music, library } = p;
+    audio: saved.audio ?? (saved.music ? [{ ...saved.music, id: 'music', track: 'music', at: 0, start: 0, length: 60, volume: 0.25, loop: true }] : []),
+    muted: saved.muted ?? {}, library: saved.library ?? saved.clips ?? [] });
+  const { clips, captions, audio, muted, library } = p;
+  const [track, setTrack] = useState('sfx');
   const [sel, setSel] = useState(0);
   const [capSel, setCapSel] = useState(null);
   const [time, setTime] = useState(0);
@@ -38,7 +40,7 @@ export default function App() {
   const [script, setScript] = useState(() => { try { return JSON.parse(localStorage.getItem('cutroom-script'))?.script ?? null; } catch { return null; } });
   useEffect(() => { try { localStorage.setItem('cutroom-script', JSON.stringify({ script })); } catch {} }, [script]);
   const [panels, setPanels] = useState({ library: true, properties: true });
-  const audio = useRef(new Audio()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
+  const players = useRef(new Map()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
   const [zoom, setZoom] = useState(1);
   const record = state => { past.current = [...past.current.slice(-49), state]; future.current = []; };
 
@@ -67,15 +69,16 @@ export default function App() {
   const travel = (from, to) => { const state = from.current.pop(); if (state) { to.current.push(p); setPlaying(false); setP(state); setSel(0); setCapSel(null); } };
   const undo = () => travel(past, future), redo = () => travel(future, past);
   const duplicate = () => {
-    const k = captions.find(c => c.id === capSel);
+    const k = captions.find(c => c.id === capSel), a = audio.find(x => x.id === capSel);
+    if (a) return addAudio({ ...a, at: a.at + len(a) });
     if (k) change({ captions: [...captions, { ...k, id: crypto.randomUUID(), y: (k.y ?? 1450) - 150 }] });
     else if (selected) setClips(clips.toSpliced(sel + 1, 0, { ...selected }), sel + 1);
   };
   function removeMedia(f, everywhere) {
-    const used = music?.path === f.path || clips.some(c => c.path === f.path);
+    const used = audio.some(a => a.path === f.path) || clips.some(c => c.path === f.path);
     if (everywhere && used && !window.confirm(`${f.name} is on the timeline. Remove it there too? Your file on disk stays.`)) return;
     change({ library: library.filter(x => x.path !== f.path),
-      ...(everywhere && { clips: clips.filter(c => c.path !== f.path), music: music?.path === f.path ? null : music }) });
+      ...(everywhere && { clips: clips.filter(c => c.path !== f.path), audio: audio.filter(a => a.path !== f.path) }) });
     setSel(0);
   }
   // Drag on the timeline: apply(startingState, secondsMoved) returns the new state
@@ -119,12 +122,6 @@ export default function App() {
 
   useEffect(() => {
     if (!playing) return;
-    const a = audio.current;
-    if (music) {
-      a.src = music.url; a.loop = true; a.volume = 0.25;
-      a.onloadedmetadata = () => { a.currentTime = t % a.duration; };
-      a.play().catch(() => {});
-    }
     let frame, last = performance.now(), now = t;
     const tick = stamp => {
       now = Math.min(total, now + Math.max(0, stamp - last) / 1000); last = stamp;
@@ -133,8 +130,47 @@ export default function App() {
       else frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); a.pause(); };
+    return () => cancelAnimationFrame(frame);
   }, [playing]);
+
+  // Keep one player per audio clip in step with the playhead
+  useEffect(() => {
+    const map = players.current;
+    for (const [id, el] of map) if (!audio.some(a => a.id === id)) { el.pause(); map.delete(id); }
+    for (const a of audio) {
+      let el = map.get(a.id);
+      if (!el) map.set(a.id, el = new Audio(a.url));
+      const offset = t - a.at, length = len(a);
+      if (!playing || muted[a.track] || offset < 0 || offset >= length) { el.pause(); continue; }
+      el.loop = !!a.loop; el.playbackRate = a.speed ?? 1;
+      const fade = Math.min(1, a.fadeIn ? offset / a.fadeIn : 1, a.fadeOut ? (length - offset) / a.fadeOut : 1);
+      el.volume = clamp((a.volume ?? 1) * fade, 0, 1);
+      const want = a.start + offset * (a.speed ?? 1), at = a.loop && el.duration ? want % el.duration : want;
+      if (el.paused || Math.abs(el.currentTime - at) > 0.3) el.currentTime = at;
+      if (el.paused) el.play().catch(() => {});
+    }
+  }, [playing, t, audio, muted]);
+
+  const addAudio = item => { const id = crypto.randomUUID(); change({ audio: [...audio, { ...item, id, volume: 1, fadeIn: 0, fadeOut: 0 }] }); setCapSel(id); };
+  // The sound gets its own clip and the video keeps playing silently
+  function detach() {
+    const c = selected;
+    if (!c || c.image) return setStatus('Select a video clip first');
+    const id = crypto.randomUUID();
+    change({ clips: clips.map((x, i) => i === sel ? { ...x, volume: 0 } : x),
+      audio: [...audio, { id, track: 'original', path: c.path, url: c.url, name: c.name, at: startOf(sel), start: c.start,
+        length: c.length, max: c.max, speed: c.speed ?? 1, volume: 1, fadeIn: 0, fadeOut: 0 }] });
+    setCapSel(id);
+  }
+  const editAudio = (id, patch, keep) => change({ audio: audio.map(a => a.id === id ? { ...a, ...patch } : a) }, keep);
+  const dragAudio = (id, edge) => (state, d) => ({ ...state, audio: state.audio.map(a => {
+    if (a.id !== id) return a;
+    const speed = a.speed ?? 1;
+    if (!edge) return { ...a, at: Math.max(0, a.at + d) };
+    if (edge === 'to') return { ...a, length: clamp(a.length + d * speed, 0.2, a.loop ? 36000 : a.max - a.start) };
+    const cut = clamp(d * speed, Math.max(-a.start, -a.at * speed), a.length - 0.2);
+    return { ...a, at: a.at + cut / speed, start: a.start + cut, length: a.length - cut };
+  }) });
 
   const togglePlay = () => {
     if (!clips.length) return;
@@ -145,19 +181,26 @@ export default function App() {
 
   async function importMedia() {
     const media = [], items = [];
-    let song = music;
     for (const f of await window.api.open('all')) {
-      if (f.audio) { song = f; items.push(f); continue; }
+      if (f.audio) { const max = await duration(f.url); if (max) items.push({ ...f, max }); continue; }
       const max = f.image ? Infinity : await duration(f.url);
       if (!max) { setStatus(`Can’t read ${f.name}`); continue; }
       const clip = { ...f, ...DEFAULTS, start: 0, max, length: f.image ? 3 : max };
       media.push(clip); items.push(clip);
     }
-    if (items.length) change({ clips: [...clips, ...media], library: [...library, ...items], music: song });
+    if (items.length) change({ clips: [...clips, ...media], library: [...library, ...items] });
   }
-  const use = f => f.audio ? change({ music: f }) : setClips([...clips, { ...f }], clips.length);
+  const use = async f => f.audio ? addAudio({ path: f.path, url: f.url, name: f.name, track, at: t, start: 0,
+      length: f.max ?? await duration(f.url), max: f.max ?? await duration(f.url) }) : setClips([...clips, { ...f }], clips.length);
 
   function split() {
+    const a = audio.find(x => x.id === capSel);
+    if (a) {
+      const cut = (t - a.at) * (a.speed ?? 1);
+      if (cut < 0.2 || a.length - cut < 0.2) return;
+      return change({ audio: audio.flatMap(x => x !== a ? [x] : [{ ...a, length: cut, fadeOut: 0 },
+        { ...a, id: crypto.randomUUID(), at: t, start: a.start + cut, length: a.length - cut, fadeIn: 0 }]) });
+    }
     const c = clips[index];
     if (!c) return;
     const cut = (t - startOf(index)) * (c.speed ?? 1);
@@ -175,7 +218,7 @@ export default function App() {
     setClips(clips.toSpliced(index, 1, { ...c, start: c.image ? 0 : c.start + cut, length: c.length - cut }), index);
   }
   function remove() {
-    if (capSel) { change({ captions: captions.filter(k => k.id !== capSel) }); setCapSel(null); }
+    if (capSel) { change({ captions: captions.filter(k => k.id !== capSel), audio: audio.filter(a => a.id !== capSel) }); setCapSel(null); }
     else if (selected) setClips(clips.toSpliced(sel, 1));
   }
   const cut = () => { if (selected) { clipboard.current = selected; setClips(clips.toSpliced(sel, 1)); } };
@@ -220,7 +263,7 @@ export default function App() {
       return { ...old, clips: next, library: [...old.library, clip] };
     });
   }
-  const newProject = () => { change({ clips: [], captions: [], music: null, library: [] }); setSel(0); setTime(0); };
+  const newProject = () => { change({ clips: [], captions: [], audio: [], muted: {}, library: [] }); setSel(0); setTime(0); };
 
   async function exportVideo() {
     if (!clips.length) return setStatus('Add a clip before exporting');
@@ -228,7 +271,7 @@ export default function App() {
     const caps = captions.map(k => { drawCaption(canvas, [k]); return { from: k.from, to: k.to, png: canvas.toDataURL() }; });
     setPlaying(false); setBusy(true); setStatus('Exporting…');
     try {
-      const out = await window.api.export({ clips, captions: caps, music });
+      const out = await window.api.export({ clips, captions: caps, audio: audio.filter(a => !muted[a.track]) });
       setStatus(out ? `Saved to ${out}` : 'Export cancelled');
       if (out) setExported(out);
     } catch (e) { setStatus('Export failed. ' + e.message); }
@@ -262,7 +305,7 @@ export default function App() {
     ['Idea', !!script, 'Tell the assistant your idea', 'Open assistant', () => setRight('Assistant')],
     ['Script', !!script, script ? `${script.scenes.length} scenes` : 'No script', 'Edit script', () => setTab('Script')],
     ['Voice', false, 'Not built yet'],
-    ['Sounds', !!music, music?.name ?? 'No music', 'Choose music', () => setTab('Sounds')],
+    ['Sounds', audio.length > 0, `${audio.length} audio clips`, 'Add sounds', () => setTab('Sounds')],
     ['Shots', !!script && clips.length >= script.scenes.length, `${clips.length} clips${script ? ` for ${script.scenes.length} scenes` : ''}`, 'Import media', importMedia],
     ['Captions', captions.length > 0, `${captions.length} captions`, script && 'Make from script', () => addSubtitles(script.scenes)],
     ['Done', !!exported, exported || 'Not exported', 'Export', exportVideo]
@@ -291,6 +334,8 @@ export default function App() {
         {tab === 'Script' && <Script script={script} setScript={setScript} />}
         <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
         {(tab === 'Media' || tab === 'Sounds') && <>
+        {tab === 'Sounds' && <label>Click a sound to add it at the playhead on
+          <select value={track} onChange={e => setTrack(e.target.value)}><option value="sfx">Sound effects</option><option value="music">Music</option><option value="voice">Voice</option></select></label>}
         <div className="grid">{library.filter(f => !!f.audio === (tab === 'Sounds')).map((f, i) => (
           <div key={i} className="media">
             <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
@@ -320,6 +365,17 @@ export default function App() {
         <div className="row">{['Assistant', 'Properties'].map(n => <button key={n} className={right === n ? 'primary' : ''} onClick={() => setRight(n)}>{n}</button>)}</div>
         <div className="fill" hidden={right !== 'Assistant'}><Assistant script={script} setScript={setScript} /></div>
       <aside className="props" hidden={right !== 'Properties'}>
+        {audio.filter(a => a.id === capSel).map(a => (
+          <div key={a.id} className="stage">
+            <b>{a.name}</b>
+            {[['volume', 'Volume', 2], ['fadeIn', 'Fade in (s)', 5], ['fadeOut', 'Fade out (s)', 5]].map(([key, label, max]) => (
+              <label key={key}>{label} <small>{a[key] ?? 0}</small><input type="range" min="0" max={max} step="0.05" value={a[key] ?? 0}
+                onPointerDown={snapshot} onChange={e => editAudio(a.id, { [key]: +e.target.value }, false)} /></label>
+            ))}
+            <button onClick={split}>Split at playhead</button><button onClick={duplicate}>Duplicate</button><button onClick={remove}>Delete</button>
+          </div>
+        ))}
+        {selected && !selected.image && !capSel && <button onClick={detach}>Detach audio from video</button>}
         {captions.filter(k => k.id === capSel).map(k => (
           <div key={k.id} className="stage">
             <label>Text<textarea id="text-content" value={k.text} onFocus={snapshot} onChange={e => editText(k.id, { text: e.target.value }, false)} /></label>
@@ -363,13 +419,18 @@ export default function App() {
           <span>Video</span>
           <div className="lane">{clips.map((c, i) => (
             <button key={i} className={'video' + (i === sel && !capSel ? ' on' : '')} style={{ left: at(startOf(i)), width: at(len(c)) }}
-              onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
+              onDoubleClick={() => setRight('Properties')} onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
               {handle(trimClip(i, true))}{c.name}{handle(trimClip(i, false))}</button>
           ))}</div>
-          <span>Audio</span>
-          <div className="lane">{music && <button className="music" style={{ left: 0, width: '100%' }} title="Click to remove"
-            onClick={() => change({ music: null })}>{music.name}</button>}</div>
-          <div className="head" style={{ left: `calc(56px + (100% - 56px) * ${total ? t / total : 0})` }} />
+          {[['original', 'Video audio'], ['voice', 'Voice'], ['music', 'Music'], ['sfx', 'SFX']].map(([key, name]) => [
+            <button key={key} className="mute" title={`Mute or unmute ${name}`} onClick={e => { e.stopPropagation(); change({ muted: { ...muted, [key]: !muted[key] } }); }}>{muted[key] ? '🔇' : '🔊'} {name}</button>,
+            <div key={key + 'lane'} className="lane">{audio.filter(a => a.track === key).map(a => (
+              <button key={a.id} className={'music' + (capSel === a.id ? ' on' : '')} style={{ left: at(a.at), width: at(len(a)) }}
+                onPointerDown={e => { setCapSel(a.id); drag(e, dragAudio(a.id)); }}>
+                {handle(dragAudio(a.id, 'from'))}{a.name}{handle(dragAudio(a.id, 'to'))}</button>
+            ))}</div>
+          ])}
+          <div className="head" style={{ left: `calc(96px + (100% - 96px) * ${total ? t / total : 0})` }} />
         </div></div>
       </footer>
     </div>

@@ -59,3 +59,7 @@ footer { grid-column: 2 / -1; }
 .script article { border: 1px solid #2c2f37; border-radius: 6px; padding: 8px; }
 .script h3 input { width: 70px; }
 .script video { width: 100%; border-radius: 4px; }
+#app { grid-template-rows: auto minmax(0, 1fr) 300px; }
+.tracks { grid-template-columns: 90px 1fr; gap: 3px 6px; }
+.lane { height: 24px; }
+.tracks .mute { padding: 2px 4px; text-align: left; font-size: 11px; white-space: nowrap; }

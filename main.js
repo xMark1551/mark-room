@@ -28,7 +28,7 @@ const run = args => new Promise((ok, fail) =>
 const hasAudio = file => new Promise(ok =>
   execFile(ffmpeg, ['-i', file], (_, __, err) => ok(/Audio:/.test(err))));
 
-ipcMain.handle('export', async (event, { clips, captions, music }) => {
+ipcMain.handle('export', async (event, { clips, captions, audio = [] }) => {
   const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
   if (save.canceled) return null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-'));
@@ -66,9 +66,20 @@ ipcMain.handle('export', async (event, { clips, captions, music }) => {
       filters.push(`[${v}][${i + 1}:v]overlay=enable='between(t,${c.from},${c.to})'[v${i}]`);
       v = `v${i}`;
     });
-    if (music) {
-      args.push('-stream_loop', '-1', '-i', music.path);
-      filters.push(`[${captions.length + 1}:a]volume=0.25[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]`);
+    let count = captions.length;
+    const mix = [];
+    for (const c of audio) {
+      if (!await hasAudio(c.path)) continue;
+      const speed = c.speed ?? 1, length = c.length / speed, n = ++count;
+      args.push(...(c.loop ? ['-stream_loop', '-1'] : []), '-i', c.path);
+      const chain = [`atrim=start=${c.start}:duration=${c.length}`, 'asetpts=PTS-STARTPTS', `atempo=${speed}`, 'aresample=48000', `volume=${c.volume ?? 1}`];
+      if (c.fadeIn) chain.push(`afade=t=in:d=${c.fadeIn}`);
+      if (c.fadeOut) chain.push(`afade=t=out:st=${Math.max(0, length - c.fadeOut)}:d=${c.fadeOut}`);
+      filters.push(`[${n}:a]${chain.join(',')},adelay=${Math.round(c.at * 1000)}:all=1[m${n}]`);
+      mix.push(`[m${n}]`);
+    }
+    if (mix.length) {
+      filters.push(`[0:a]${mix.join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0,alimiter=limit=0.95:level=0[a]`);
       a = 'a';
     }
     if (filters.length) args.push('-filter_complex', filters.join(';'));
