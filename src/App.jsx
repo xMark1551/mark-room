@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
+import Assistant from './Assistant.jsx';
 import { drawCaption, duration } from './media.js';
 
 const load = () => { try { return JSON.parse(localStorage.getItem('cutroom')) || {}; } catch { return {}; } };
@@ -30,7 +31,11 @@ export default function App() {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('My Project');
   const [busy, setBusy] = useState(false);
-  const [writing, setWriting] = useState(false);
+  const [tab, setTab] = useState('Pipeline');
+  const [right, setRight] = useState('Assistant');
+  const [exported, setExported] = useState('');
+  const [script, setScript] = useState(() => { try { return JSON.parse(localStorage.getItem('cutroom-script'))?.script ?? null; } catch { return null; } });
+  useEffect(() => { try { localStorage.setItem('cutroom-script', JSON.stringify({ script })); } catch {} }, [script]);
   const [panels, setPanels] = useState({ library: true, properties: true });
   const audio = useRef(new Audio()), past = useRef([]), clipboard = useRef(null);
 
@@ -156,6 +161,7 @@ export default function App() {
     try {
       const out = await window.api.export({ clips, captions: caps, music });
       setStatus(out ? `Saved to ${out}` : 'Export cancelled');
+      if (out) setExported(out);
     } catch (e) { setStatus('Export failed. ' + e.message); }
     setBusy(false);
   }
@@ -178,27 +184,45 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // [name, done, detail, button label, action]
+  const stages = [
+    ['Idea', !!script, 'Tell the assistant your idea', 'Open assistant', () => setRight('Assistant')],
+    ['Script', !!script, script ? `${script.scenes.length} scenes` : 'No script', 'Edit script', () => setTab('Script')],
+    ['Voice', false, 'Not built yet'],
+    ['Sounds', !!music, music?.name ?? 'No music', 'Choose music', () => setTab('Sounds')],
+    ['Shots', !!script && clips.length >= script.scenes.length, `${clips.length} clips${script ? ` for ${script.scenes.length} scenes` : ''}`, 'Import media', importMedia],
+    ['Captions', captions.length > 0, `${captions.length} captions`, script && 'Make from script', () => addSubtitles(script.scenes)],
+    ['Done', !!exported, exported || 'Not exported', 'Export', exportVideo]
+  ];
   const at = s => `${total ? s / total * 100 : 0}%`;
   return (
-    <div id="app" style={{ gridTemplateColumns: `${panels.library ? '200px' : '0'} 1fr ${panels.properties ? '190px' : '0'} ${writing ? '300px' : '0'}` }}>
+    <div id="app" style={{ gridTemplateColumns: `60px ${panels.library ? '250px' : '0'} minmax(0, 1fr) ${panels.properties ? '290px' : '0'}` }}>
       <header>
-        <b>Video Editor</b>
+        <b>Mark Room</b>
         <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
         <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
-        <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n}`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
-        <button className={writing ? 'primary' : ''} onClick={() => setWriting(!writing)}>AI Script</button>
+        <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n === 'library' ? 'left' : 'right'} panel`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
         <span>{status}</span>
         <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}>Export</button>
       </header>
-      <div className="side" hidden={!writing}><Script onSubtitles={addSubtitles} /></div>
-      <aside className="library" hidden={!panels.library}>
-        <h3>Media Library</h3>
-        <div className="grid">{library.map((f, i) => (
+      <nav>{['Pipeline', 'Script', 'Media', 'Sounds'].map(n => <button key={n} className={tab === n ? 'primary' : ''} onClick={() => setTab(n)}>{n}</button>)}</nav>
+      <section className="left" hidden={!panels.library}>
+        <h3>{tab}</h3>
+        {tab === 'Pipeline' && stages.map(([name, done, detail, label, action], i) => (
+          <div key={name} className={done ? 'stage done' : 'stage'}>
+            <b>{done ? '✓' : i + 1} {name}</b><small>{detail}</small>
+            {label && <button disabled={busy} onClick={action}>{label}</button>}
+          </div>
+        ))}
+        {tab === 'Script' && <Script script={script} setScript={setScript} />}
+        {(tab === 'Media' || tab === 'Sounds') && <>
+        <div className="grid">{library.filter(f => !!f.audio === (tab === 'Sounds')).map((f, i) => (
           <button key={i} className="item" title={f.name} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
         ))}</div>
-        <button onClick={importMedia}>+ Import media</button>
-      </aside>
+        <button onClick={importMedia}>+ Import {tab === 'Sounds' ? 'music' : 'media'}</button>
+        </>}
+      </section>
       <main>
         <h3>Preview</h3>
         <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing}
@@ -208,10 +232,14 @@ export default function App() {
           <button className="primary" onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
           <button onClick={() => pick(index + 1)}>Next</button>
           <span>{clock(t)} / {clock(total)}</span>
+          <span>1080×1920 · 9:16</span>
+          <button onClick={() => document.getElementById('screen').requestFullscreen()}>Fullscreen</button>
         </div>
       </main>
-      <aside className="props" hidden={!panels.properties}>
-        <h3>Properties</h3>
+      <section className="right" hidden={!panels.properties}>
+        <div className="row">{['Assistant', 'Properties'].map(n => <button key={n} className={right === n ? 'primary' : ''} onClick={() => setRight(n)}>{n}</button>)}</div>
+        <div className="fill" hidden={right !== 'Assistant'}><Assistant script={script} setScript={setScript} /></div>
+      <aside className="props" hidden={right !== 'Properties'}>
         {PROPS.map(([key, label, min, max, step]) => (
           <label key={key}>{label} <small>{selected?.[key] ?? DEFAULTS[key]}</small>
             <input type="range" min={min} max={max} step={step} disabled={!selected} value={selected?.[key] ?? DEFAULTS[key]}
@@ -219,6 +247,7 @@ export default function App() {
           </label>
         ))}
       </aside>
+      </section>
       <footer>
         <div className="tools">
           <b>Timeline</b>
