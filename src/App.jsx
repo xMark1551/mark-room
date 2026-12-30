@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText, Wand2, ListChecks, Bot, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize, Scissors, Copy, Trash2, Plus, Minus, FlipHorizontal, Clapperboard } from 'lucide-react';
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
@@ -34,14 +35,18 @@ export default function App() {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('My Project');
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState('Pipeline');
-  const [right, setRight] = useState('Assistant');
+  const [tab, setTab] = useState('Media');
+  const [right, setRight] = useState('Video');
   const [exported, setExported] = useState('');
   const [script, setScript] = useState(() => { try { return JSON.parse(localStorage.getItem('cutroom-script'))?.script ?? null; } catch { return null; } });
   useEffect(() => { try { localStorage.setItem('cutroom-script', JSON.stringify({ script })); } catch {} }, [script]);
   const [panels, setPanels] = useState({ library: true, properties: true });
   const players = useRef(new Map()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
   const [zoom, setZoom] = useState(1);
+  const [volume, setVolume] = useState(1);
+  const [query, setQuery] = useState('');
+  const [title, setTitle] = useState(() => localStorage.getItem('cutroom-title') || 'Untitled Project');
+  useEffect(() => { localStorage.setItem('cutroom-title', title); }, [title]);
   const latest = useRef();
   latest.current = p; // separation is slow, so read the project as it is when it finishes
   const record = state => { past.current = [...past.current.slice(-49), state]; future.current = []; };
@@ -146,12 +151,12 @@ export default function App() {
       if (!playing || muted[a.track] || offset < 0 || offset >= length) { el.pause(); continue; }
       el.loop = !!a.loop; el.playbackRate = a.speed ?? 1;
       const fade = Math.min(1, a.fadeIn ? offset / a.fadeIn : 1, a.fadeOut ? (length - offset) / a.fadeOut : 1);
-      el.volume = clamp((a.volume ?? 1) * fade, 0, 1);
+      el.volume = clamp((a.volume ?? 1) * fade * volume, 0, 1);
       const want = a.start + offset * (a.speed ?? 1), at = a.loop && el.duration ? want % el.duration : want;
       if (el.paused || Math.abs(el.currentTime - at) > 0.3) el.currentTime = at;
       if (el.paused) el.play().catch(() => {});
     }
-  }, [playing, t, audio, muted]);
+  }, [playing, t, audio, muted, volume]);
 
   const addAudio = item => { const id = crypto.randomUUID(); change({ audio: [...audio, { ...item, id, volume: 1, fadeIn: 0, fadeOut: 0 }] }); setCapSel(id); };
   // Split the selected video or audio clip into Voice, Music and SFX lanes
@@ -216,9 +221,9 @@ export default function App() {
   };
   const pick = i => { if (clips[i]) { setPlaying(false); setSel(i); setCapSel(null); setTime(startOf(i)); } };
 
-  async function importMedia() {
+  async function importMedia(dropped) {
     const media = [], items = [];
-    for (const f of await window.api.open('all')) {
+    for (const f of (Array.isArray(dropped) ? dropped : await window.api.open('all'))) {
       if (f.audio) { const max = await duration(f.url); if (max) items.push({ ...f, max }); continue; }
       const max = f.image ? Infinity : await duration(f.url);
       if (!max) { setStatus(`Can’t read ${f.name}`); continue; }
@@ -339,7 +344,7 @@ export default function App() {
 
   // [name, done, detail, button label, action]
   const stages = [
-    ['Idea', !!script, 'Tell the assistant your idea', 'Open assistant', () => setRight('Assistant')],
+    ['Idea', !!script, 'Tell the assistant your idea', 'Open assistant', () => setTab('Assistant')],
     ['Script', !!script, script ? `${script.scenes.length} scenes` : 'No script', 'Edit script', () => setTab('Script')],
     ['Voice', false, 'Not built yet'],
     ['Sounds', audio.length > 0, `${audio.length} audio clips`, 'Add sounds', () => setTab('Sounds')],
@@ -348,20 +353,56 @@ export default function App() {
     ['Done', !!exported, exported || 'Not exported', 'Export', exportVideo]
   ];
   const at = s => `${total ? s / total * 100 : 0}%`;
+  const slider = (key, label, min, max, step, base) => (
+    <label key={key} className="prop"><span>{label}</span>
+      <input type="range" min={min} max={max} step={step} disabled={!selected} value={selected?.[key] ?? base}
+        onPointerDown={snapshot} onChange={e => update({ [key]: +e.target.value }, false)} />
+      <output>{selected?.[key] ?? base}</output></label>
+  );
+  const icon = (Icon, label, action, cls = '') => <button className={'icon ' + cls} title={label} aria-label={label} onClick={action}><Icon size={17} /></button>;
+  const media = library.map(f => f).filter(f => (tab === 'Audio' ? f.audio : true) && f.name.toLowerCase().includes(query.toLowerCase()));
+  const RAIL = [['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Wand2], ['Assistant', Bot], ['Pipeline', ListChecks]];
+
   return (
-    <div id="app" style={{ gridTemplateColumns: `60px ${panels.library ? '250px' : '0'} minmax(0, 1fr) ${panels.properties ? '290px' : '0'}` }}>
+    <div id="app" onDragOver={e => e.preventDefault()}
+      onDrop={async e => { e.preventDefault(); if (e.dataTransfer.files.length) importMedia(await window.api.dropped(e.dataTransfer.files)); }}>
       <header>
-        <b>Mark Room</b>
+        <div className="logo"><Clapperboard size={30} /><div><b>Mark Room</b><small>AI Video Editor</small></div></div>
+        {icon(Home, 'Media home', () => setTab('Media'))}
         <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
-        <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Redo  Ctrl+Y', redo], ['Duplicate  Ctrl+D', duplicate], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
-        <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n === 'library' ? 'left' : 'right'} panel`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
-        <span>{status}</span>
-        <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
-        <button className="primary" disabled={busy} onClick={exportVideo}>Export</button>
+        <input className="title" aria-label="Project name" value={title} onChange={e => setTitle(e.target.value)} />
+        <span role="status">{status === 'My Project' ? '' : status}</span>
+        {icon(Undo2, 'Undo (Ctrl+Z)', undo)}{icon(Redo2, 'Redo (Ctrl+Y)', redo)}
+        <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}><Save size={16} /> Save</button>
+        <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
-      <nav>{['Pipeline', 'Script', 'AI Video', 'Media', 'Sounds'].map(n => <button key={n} className={tab === n ? 'primary' : ''} onClick={() => setTab(n)}>{n}</button>)}</nav>
-      <section className="left" hidden={!panels.library}>
-        <h3>{tab}</h3>
+      <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
+      <section className="left">
+        {(tab === 'Media' || tab === 'Audio') ? <>
+          <h3>{tab === 'Audio' ? 'Audio' : 'Local Media'}</h3>
+          <button className="drop" onClick={() => importMedia()}><Upload size={28} />Drag &amp; drop files here<small>or click to browse</small></button>
+          <input type="search" placeholder="Search media…" aria-label="Search media" value={query} onChange={e => setQuery(e.target.value)} />
+          {tab === 'Audio' && <label>Add sounds to<select value={track} onChange={e => setTrack(e.target.value)}><option value="sfx">Effects track</option><option value="music">Music track</option><option value="voice">Voice track</option></select></label>}
+          <div className="grid">{media.map((f, i) => (
+            <div key={i} className="media">
+              <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(f.max).slice(3)}</em>}<small>{f.name}</small></button>
+              <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
+              <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
+            </div>
+          ))}</div>
+        </> : <h3>{tab}</h3>}
+        {tab === 'Text' && <>
+          <textarea rows="3" aria-label="Text to add" placeholder="Type your text" value={text} onChange={e => setText(e.target.value)} />
+          <button className="primary" onClick={addText}>Add text at playhead</button>
+          {script && <button onClick={() => addSubtitles(script.scenes)}>Make captions from script</button>}
+        </>}
+        {tab === 'Effects' && <>
+          <p>Select a video clip on the timeline first.</p>
+          <button className={selected?.fade ? 'primary' : ''} onClick={() => update({ fade: !selected.fade })}>Fade transition</button>
+          {[['none', 'No filter'], ['gray', 'Black and white'], ['sepia', 'Sepia']].map(([value, label]) => (
+            <button key={value} className={(selected?.filter ?? 'none') === value ? 'primary' : ''} onClick={() => update({ filter: value })}>{label}</button>
+          ))}
+        </>}
         {tab === 'Pipeline' && stages.map(([name, done, detail, label, action], i) => (
           <div key={name} className={done ? 'stage done' : 'stage'}>
             <b>{done ? '✓' : i + 1} {name}</b><small>{detail}</small>
@@ -370,51 +411,28 @@ export default function App() {
         ))}
         {tab === 'Script' && <Script script={script} setScript={setScript} />}
         <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
-        {(tab === 'Media' || tab === 'Sounds') && <>
-        {tab === 'Sounds' && <label>Click a sound to add it at the playhead on
-          <select value={track} onChange={e => setTrack(e.target.value)}><option value="sfx">Sound effects</option><option value="music">Music</option><option value="voice">Voice</option></select></label>}
-        <div className="grid">{library.filter(f => !!f.audio === (tab === 'Sounds')).map((f, i) => (
-          <div key={i} className="media">
-            <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
-            <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
-            <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
-          </div>
-        ))}</div>
-        <button onClick={importMedia}>+ Import {tab === 'Sounds' ? 'music' : 'media'}</button>
-        </>}
+        <div className="fill" hidden={tab !== 'Assistant'}><Assistant script={script} setScript={setScript} /></div>
       </section>
       <main>
-        <h3>Preview</h3>
-        <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing}
+        <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing} volume={volume}
           captions={captions.filter(k => t >= k.from && t < k.to)}
-          onSelect={id => { setCapSel(id); setRight('Properties'); }}
+          onSelect={id => { setCapSel(id); setRight('Video'); }}
           onMove={(id, x, y, first) => { if (first) snapshot(); editText(id, { x, y }, false); }} />
         <div className="controls">
-          <button onClick={() => pick(index - 1)}>Previous</button>
-          <button className="primary" onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
-          <button onClick={() => pick(index + 1)}>Next</button>
-          <span>{clock(t)} / {clock(total)}</span>
-          <span>1080×1920 · 9:16</span>
-          <label className="level">Music <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={Math.max(-60, Math.min(0, db))} />
-            <small>{db > -60 ? `${db.toFixed(0)} dB` : 'silent'}</small></label>
-          <button onClick={() => document.getElementById('screen').requestFullscreen()}>Fullscreen</button>
+          {icon(SkipBack, 'Go to start', () => { setPlaying(false); setTime(0); })}
+          {icon(ChevronLeft, 'Previous clip', () => pick(index - 1))}
+          {icon(playing ? Pause : Play, playing ? 'Pause' : 'Play', togglePlay, 'primary')}
+          {icon(ChevronRight, 'Next clip', () => pick(index + 1))}
+          {icon(SkipForward, 'Go to end', () => { setPlaying(false); setTime(total); })}
+          <Volume2 size={17} /><input type="range" min="0" max="1" step="0.05" aria-label="Preview volume" value={volume} onChange={e => setVolume(+e.target.value)} />
+          {icon(Maximize, 'Fullscreen', () => document.getElementById('screen').requestFullscreen())}
         </div>
+        <div className="time">{clock(t)} / {clock(total)}</div>
+        <label className="level">Music <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={Math.max(-60, Math.min(0, db))} />
+          <small>{db > -60 ? `${db.toFixed(0)} dB` : 'silent'}</small></label>
       </main>
-      <section className="right" hidden={!panels.properties}>
-        <div className="row">{['Assistant', 'Properties'].map(n => <button key={n} className={right === n ? 'primary' : ''} onClick={() => setRight(n)}>{n}</button>)}</div>
-        <div className="fill" hidden={right !== 'Assistant'}><Assistant script={script} setScript={setScript} /></div>
-      <aside className="props" hidden={right !== 'Properties'}>
-        {audio.filter(a => a.id === capSel).map(a => (
-          <div key={a.id} className="stage">
-            <b>{a.name}</b>
-            {[['volume', 'Volume', 2], ['fadeIn', 'Fade in (s)', 5], ['fadeOut', 'Fade out (s)', 5]].map(([key, label, max]) => (
-              <label key={key}>{label} <small>{a[key] ?? 0}</small><input type="range" min="0" max={max} step="0.05" value={a[key] ?? 0}
-                onPointerDown={snapshot} onChange={e => editAudio(a.id, { [key]: +e.target.value }, false)} /></label>
-            ))}
-            <button disabled={busy} onClick={separate}>Audio separator</button>
-            <button onClick={split}>Split at playhead</button><button onClick={duplicate}>Duplicate</button><button onClick={remove}>Delete</button>
-          </div>
-        ))}
+      <section className="right">
+        <div className="row">{['Video', 'Audio', 'Speed', 'Adjust'].map(n => <button key={n} className={right === n ? 'on' : ''} onClick={() => setRight(n)}>{n}</button>)}</div>
         {captions.filter(k => k.id === capSel).map(k => (
           <div key={k.id} className="stage">
             <label>Text<textarea id="text-content" value={k.text} onFocus={snapshot} onChange={e => editText(k.id, { text: e.target.value }, false)} /></label>
@@ -423,54 +441,74 @@ export default function App() {
             <button onClick={duplicate}>Duplicate text</button><button onClick={remove}>Delete text</button>
           </div>
         ))}
-        {PROPS.map(([key, label, min, max, step]) => (
-          <label key={key}>{label} <small>{selected?.[key] ?? DEFAULTS[key]}</small>
-            <input type="range" min={min} max={max} step={step} disabled={!selected} value={selected?.[key] ?? DEFAULTS[key]}
-              onPointerDown={snapshot} onChange={e => update({ [key]: +e.target.value }, false)} />
-          </label>
+        {audio.filter(a => a.id === capSel).map(a => (
+          <div key={a.id} className="stage">
+            <b>{a.name}</b>
+            {[['volume', 'Volume', 2], ['fadeIn', 'Fade in (s)', 5], ['fadeOut', 'Fade out (s)', 5]].map(([key, label, max]) => (
+              <label key={key}>{label} <small>{a[key] ?? 0}</small><input type="range" min="0" max={max} step="0.05" value={a[key] ?? 0}
+                onPointerDown={snapshot} onChange={e => editAudio(a.id, { [key]: +e.target.value }, false)} /></label>
+            ))}
+            <button disabled={busy} onClick={separate}>Audio separator</button>
+          </div>
         ))}
-      </aside>
+        {!capSel && right === 'Video' && <>
+          <h3>Transform</h3>
+          {slider('scale', 'Scale', 0.2, 2, 0.05, 1)}{slider('x', 'Position X', -1080, 1080, 10, 0)}{slider('y', 'Position Y', -1920, 1920, 10, 0)}
+          {slider('rotation', 'Rotate', -180, 180, 1, 0)}{slider('opacity', 'Opacity', 0, 1, 0.05, 1)}
+          <button onClick={() => update({ flip: !selected.flip })}><FlipHorizontal size={16} /> Flip</button>
+        </>}
+        {!capSel && right === 'Audio' && <>
+          {slider('volume', 'Volume', 0, 2, 0.05, 1)}
+          {selected && !selected.image && <button disabled={busy} onClick={separate}>Audio separator</button>}
+        </>}
+        {!capSel && right === 'Speed' && slider('speed', 'Speed', 0.5, 2, 0.05, 1)}
+        {!capSel && right === 'Adjust' && <>
+          {slider('brightness', 'Brightness', -0.5, 0.5, 0.05, 0)}{slider('contrast', 'Contrast', 0.5, 1.5, 0.05, 1)}{slider('saturation', 'Saturation', 0, 2, 0.05, 1)}
+        </>}
       </section>
       <footer>
         <div className="tools">
-          <b>Timeline</b>
-          <label>Zoom <input type="range" min="1" max="8" step="0.5" value={zoom} onChange={e => setZoom(+e.target.value)} /></label>
-          <button onClick={cut}>Cut</button><button onClick={split}>Split</button><button onClick={trim}>Trim</button>
-          <button onClick={remove}>Delete</button>
+          {icon(Undo2, 'Undo', undo)}{icon(Redo2, 'Redo', redo)}
+          {icon(Scissors, 'Split at playhead (S)', split)}
+          <button onClick={trim} title="Remove the part before the playhead">Trim</button>
+          {icon(Copy, 'Duplicate (Ctrl+D)', duplicate)}{icon(Trash2, 'Delete (Del)', remove)}
+          {icon(Type, 'Add text', () => { setTab('Text'); addText(); })}
           <button disabled={busy} onClick={separate} title="Split the selected clip into dialogue, music and effects">Audio separator</button>
-          <input value={text} onChange={e => setText(e.target.value)} placeholder="Text to add" aria-label="Text to add" />
-          <button onClick={addText}>Add text</button>
-          <button className={selected?.fade ? 'primary' : ''} onClick={() => update({ fade: !selected.fade })}>Transitions: fade</button>
-          <select aria-label="Filters" value={selected?.filter ?? 'none'} onChange={e => update({ filter: e.target.value })}>
-            <option value="none">Filters: none</option><option value="gray">Black and white</option><option value="sepia">Sepia</option>
-          </select>
+          <span />
+          <button onClick={() => { setTab('Audio'); importMedia(); }}><Plus size={15} /> Add audio</button>
+          <button onClick={() => setZoom(1)}>Fit</button>
+          {icon(Minus, 'Zoom out', () => setZoom(z => Math.max(1, z - 0.5)))}
+          <input type="range" min="1" max="8" step="0.5" aria-label="Zoom" value={zoom} onChange={e => setZoom(+e.target.value)} />
+          {icon(Plus, 'Zoom in', () => setZoom(z => Math.min(8, z + 0.5)))}
         </div>
         <div className="scroll"><div className="tracks" style={{ width: `${zoom * 100}%` }} onClick={e => {
           const box = e.currentTarget.querySelector('.lane').getBoundingClientRect();
           setPlaying(false); setTime(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * total);
         }}>
-          <span>Text</span>
+          <span />
+          <div className="lane ruler">{[0, 1, 2, 3, 4, 5].map(i => <span key={i} style={{ left: `${i * 18}%` }}>{clock(total * i * 0.18)}</span>)}</div>
+          <span className="name"><Type size={15} /> Text</span>
           <div className="lane">{captions.map(k => (
             <button key={k.id} className={'text' + (capSel === k.id ? ' on' : '')} style={{ left: at(k.from), width: at(k.to - k.from) }}
               onPointerDown={e => { setCapSel(k.id); drag(e, dragText(k.id)); }}
-              onDoubleClick={() => { setRight('Properties'); setTimeout(() => document.getElementById('text-content')?.focus()); }}>
+              onDoubleClick={() => { setRight('Video'); setTimeout(() => document.getElementById('text-content')?.focus()); }}>
               {handle(dragText(k.id, 'from'))}{k.text}{handle(dragText(k.id, 'to'))}</button>
           ))}</div>
-          <span>Video</span>
-          <div className="lane">{clips.map((c, i) => (
+          <span className="name"><Film size={15} /> Video</span>
+          <div className="lane tall">{clips.map((c, i) => (
             <button key={i} className={'video' + (i === sel && !capSel ? ' on' : '')} style={{ left: at(startOf(i)), width: at(len(c)) }}
-              onDoubleClick={() => setRight('Properties')} onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
+              onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
               {handle(trimClip(i, true))}{c.name}{handle(trimClip(i, false))}</button>
           ))}</div>
-          {[['original', 'Video audio'], ['voice', 'Voice'], ['music', 'Music'], ['sfx', 'SFX']].filter(([key]) => key !== 'original' || audio.some(a => a.track === key)).map(([key, name]) => [
-            <button key={key} className="mute" title={`Mute or unmute ${name}`} onClick={e => { e.stopPropagation(); change({ muted: { ...muted, [key]: !muted[key] } }); }}>{muted[key] ? '🔇' : '🔊'} {name}</button>,
+          {[['original', 'Video audio'], ['voice', 'Voice'], ['music', 'Music'], ['sfx', 'Effects']].filter(([key]) => key !== 'original' || audio.some(a => a.track === key)).map(([key, name]) => [
+            <button key={key} className="name" title={`Mute or unmute ${name}`} onClick={e => { e.stopPropagation(); change({ muted: { ...muted, [key]: !muted[key] } }); }}>{muted[key] ? '🔇' : '🔊'} {name}</button>,
             <div key={key + 'lane'} className="lane">{audio.filter(a => a.track === key).map(a => (
               <button key={a.id} className={'music' + (capSel === a.id ? ' on' : '')} style={{ left: at(a.at), width: at(len(a)) }}
                 onPointerDown={e => { setCapSel(a.id); drag(e, dragAudio(a.id)); }}>
                 {handle(dragAudio(a.id, 'from'))}{a.name}{handle(dragAudio(a.id, 'to'))}</button>
             ))}</div>
           ])}
-          <div className="head" style={{ left: `calc(96px + (100% - 96px) * ${total ? t / total : 0})` }} />
+          <div className="head" style={{ left: `calc(116px + (100% - 116px) * ${total ? t / total : 0})` }} />
         </div></div>
       </footer>
     </div>

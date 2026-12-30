@@ -1,5 +1,6 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('api', {
+  dropped: files => ipcRenderer.invoke('info', [...files].map(f => webUtils.getPathForFile(f))),
   open: kind => ipcRenderer.invoke('open', kind),
   comfy: (action, arg) => ipcRenderer.invoke(`comfy:${['config', 'url', 'workflow', 'generate', 'cancel', 'free'].find(a => a === action)}`, arg),
   onProgress: fn => {
