@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Preview from './Preview.jsx';
+import Script from './Script.jsx';
 import { drawCaption, duration } from './media.js';
 
 const load = () => { try { return JSON.parse(localStorage.getItem('cutroom')) || {}; } catch { return {}; } };
@@ -29,6 +30,7 @@ export default function App() {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('My Project');
   const [busy, setBusy] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [panels, setPanels] = useState({ library: true, properties: true });
   const audio = useRef(new Audio()), past = useRef([]), clipboard = useRef(null);
 
@@ -130,6 +132,20 @@ export default function App() {
     change({ captions: [...captions, { id: crypto.randomUUID(), text: text.trim() || 'Title', from: t, to: Math.min(t + 2, total) }] });
     setText('');
   }
+  // Spread each scene's narration over its time, a few words per subtitle
+  function addSubtitles(scenes) {
+    const added = [];
+    let from = 0;
+    for (const s of scenes) {
+      const words = String(s.narration || s.dialogue || '').split(/\s+/).filter(Boolean);
+      const seconds = Number(s.duration) || 3, parts = Math.ceil(words.length / 8);
+      for (let i = 0; i < parts; i++) added.push({ id: crypto.randomUUID(), text: words.slice(i * 8, i * 8 + 8).join(' '),
+        from: from + i * seconds / parts, to: from + (i + 1) * seconds / parts });
+      from += seconds;
+    }
+    change({ captions: added }); setWriting(false);
+    setStatus(clips.length ? 'Subtitles added' : 'Subtitles added. Now add clips under them.');
+  }
   const newProject = () => { change({ clips: [], captions: [], music: null, library: [] }); setSel(0); setTime(0); };
 
   async function exportVideo() {
@@ -146,7 +162,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = e => {
-      if (e.target.matches('input:not([type=range])')) return;
+      if (writing || e.target.matches('input:not([type=range]), textarea')) return;
       const key = e.key.toLowerCase();
       if (e.ctrlKey && key === 'z') undo();
       else if (e.ctrlKey && key === 'x') cut();
@@ -170,10 +186,12 @@ export default function App() {
         <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
         <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
         <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n}`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
+        <button className={writing ? 'primary' : ''} onClick={() => { setPlaying(false); setWriting(!writing); }}>{writing ? 'Back to editor' : 'AI Script'}</button>
         <span>{status}</span>
         <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}>Export</button>
       </header>
+      {writing ? <Script onSubtitles={addSubtitles} /> : <>
       <aside className="library" hidden={!panels.library}>
         <h3>Media Library</h3>
         <div className="grid">{library.map((f, i) => (
@@ -233,6 +251,7 @@ export default function App() {
           <div className="head" style={{ left: `calc(56px + (100% - 56px) * ${total ? t / total : 0})` }} />
         </div>
       </footer>
+      </>}
     </div>
   );
 }

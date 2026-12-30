@@ -20,7 +20,7 @@
   "build": {
     "appId": "com.example.cutroom",
     "productName": "Cutroom",
-    "files": ["main.js", "preload.js", "ui/**"],
+    "files": ["main.js", "preload.js", "ai.js", "ui/**"],
     "asarUnpack": ["node_modules/ffmpeg-static/**"],
     "win": { "target": "portable" }
   }

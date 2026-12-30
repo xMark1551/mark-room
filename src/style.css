@@ -32,3 +32,12 @@ details button { text-align: left; }
 .lane .text { background: #6b528f; } .lane .video { background: #325f85; } .lane .music { background: #25705f; }
 .lane .on { outline: 2px solid #fff; }
 .head { position: absolute; top: 0; bottom: 0; width: 1px; background: #f66; pointer-events: none; }
+textarea { background: #2c2f37; color: inherit; border: 0; border-radius: 4px; padding: 7px; font: inherit; width: 100%; resize: vertical; }
+label input, label textarea { display: block; width: 100%; }
+.script { grid-column: 1 / -1; grid-row: 2 / -1; display: grid; grid-template-columns: 240px 1fr; gap: 6px; min-height: 0; }
+.script section, .script article { display: flex; flex-direction: column; gap: 8px; }
+.script section { overflow: auto; padding: 8px; }
+.script section > * { flex-shrink: 0; }
+.script article { background: #1c1e24; border-radius: 6px; padding: 8px; }
+.script h3 input { width: 70px; }
+.script .tools input { flex: 1; }
