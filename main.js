@@ -63,13 +63,18 @@ ipcMain.handle('splitStems', async (_, { path: file, start, length }) => {
   }
 });
 
-ipcMain.handle('saveAudio', async (event, { path: file, name, start, length }) => {
-  const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender),
-    { defaultPath: `${path.parse(name).name}.mp3`, filters: [{ name: 'MP3', extensions: ['mp3'] }] });
-  if (save.canceled) return null;
-  await run(['-ss', String(start), '-t', String(length), '-i', file, '-vn', '-c:a', 'libmp3lame', '-q:a', '2', save.filePath]);
-  return save.filePath;
-});
+// Loudness of a sound, one peak (0 to 1) for every 0.1 s
+ipcMain.handle('levels', (_, file) => new Promise((ok, fail) =>
+  execFile(ffmpeg, ['-i', file, '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], { encoding: 'buffer', maxBuffer: 1 << 28 }, (e, out) => {
+    if (e) return fail(e);
+    const peaks = [];
+    for (let i = 0; i + 1 < out.length; i += 1600) {
+      let peak = 0;
+      for (let j = i; j + 1 < Math.min(i + 1600, out.length); j += 2) peak = Math.max(peak, Math.abs(out.readInt16LE(j)));
+      peaks.push(peak / 32768);
+    }
+    ok(peaks);
+  })));
 
 ipcMain.handle('export', async (event, { clips, captions, audio = [] }) => {
   const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });

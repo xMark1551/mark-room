@@ -64,3 +64,6 @@ footer { grid-column: 2 / -1; }
 .lane { height: 24px; }
 .tracks .mute { padding: 2px 4px; text-align: left; font-size: 11px; white-space: nowrap; }
 button:disabled { opacity: .5; cursor: default; }
+.level { display: flex; align-items: center; gap: 6px; }
+.level meter { width: 140px; height: 14px; }
+.level small { min-width: 48px; }

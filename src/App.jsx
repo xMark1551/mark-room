@@ -154,16 +154,6 @@ export default function App() {
   }, [playing, t, audio, muted]);
 
   const addAudio = item => { const id = crypto.randomUUID(); change({ audio: [...audio, { ...item, id, volume: 1, fadeIn: 0, fadeOut: 0 }] }); setCapSel(id); };
-  // The sound gets its own clip and the video keeps playing silently
-  function detach() {
-    const c = selected;
-    if (!c || c.image) return setStatus('Select a video clip first');
-    const id = crypto.randomUUID();
-    change({ clips: clips.map((x, i) => i === sel ? { ...x, volume: 0 } : x),
-      audio: [...audio, { id, track: 'original', path: c.path, url: c.url, name: c.name, at: startOf(sel), start: c.start,
-        length: c.length, max: c.max, speed: c.speed ?? 1, volume: 1, fadeIn: 0, fadeOut: 0 }] });
-    setCapSel(id);
-  }
   // Split the selected video or audio clip into Voice, Music and SFX lanes
   async function separate() {
     const item = audio.find(x => x.id === capSel), source = item ?? (capSel ? null : selected);
@@ -189,12 +179,6 @@ export default function App() {
     } catch (e) { setStatus('Separation failed. ' + e.message); }
     finally { setBusy(false); }
   }
-  async function saveAudio(item) {
-    try {
-      const out = await window.api.saveAudio(item);
-      if (out) setStatus(`Saved to ${out}`);
-    } catch (e) { setStatus('Saving audio failed. ' + e.message); }
-  }
   const editAudio = (id, patch, keep) => change({ audio: audio.map(a => a.id === id ? { ...a, ...patch } : a) }, keep);
   const dragAudio = (id, edge) => (state, d) => ({ ...state, audio: state.audio.map(a => {
     if (a.id !== id) return a;
@@ -204,6 +188,26 @@ export default function App() {
     const cut = clamp(d * speed, Math.max(-a.start, -a.at * speed), a.length - 0.2);
     return { ...a, at: a.at + cut / speed, start: a.start + cut, length: a.length - cut };
   }) });
+
+  // Music volume detector: how loud the Music lane is at the playhead
+  const [levels, setLevels] = useState({});
+  const asked = useRef(new Set());
+  useEffect(() => {
+    for (const a of audio) {
+      if (a.track !== 'music' || asked.current.has(a.path)) continue;
+      asked.current.add(a.path);
+      window.api.levels(a.path).then(peaks => setLevels(old => ({ ...old, [a.path]: peaks })))
+        .catch(() => setStatus(`Can’t read the volume of ${a.name}`));
+    }
+  }, [audio]);
+  const loudness = muted.music ? 0 : audio.filter(a => a.track === 'music').reduce((most, a) => {
+    const offset = t - a.at, length = len(a), peaks = levels[a.path];
+    if (!peaks?.length || offset < 0 || offset >= length) return most;
+    const i = Math.floor((a.start + offset * (a.speed ?? 1)) * 10);
+    const fade = Math.min(1, a.fadeIn ? offset / a.fadeIn : 1, a.fadeOut ? (length - offset) / a.fadeOut : 1);
+    return Math.max(most, (peaks[a.loop ? i % peaks.length : i] ?? 0) * (a.volume ?? 1) * fade);
+  }, 0);
+  const db = loudness > 0 ? 20 * Math.log10(loudness) : -60;
 
   const togglePlay = () => {
     if (!clips.length) return;
@@ -391,6 +395,8 @@ export default function App() {
           <button onClick={() => pick(index + 1)}>Next</button>
           <span>{clock(t)} / {clock(total)}</span>
           <span>1080×1920 · 9:16</span>
+          <label className="level">Music <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={Math.max(-60, Math.min(0, db))} />
+            <small>{db > -60 ? `${db.toFixed(0)} dB` : 'silent'}</small></label>
           <button onClick={() => document.getElementById('screen').requestFullscreen()}>Fullscreen</button>
         </div>
       </main>
@@ -405,11 +411,10 @@ export default function App() {
               <label key={key}>{label} <small>{a[key] ?? 0}</small><input type="range" min="0" max={max} step="0.05" value={a[key] ?? 0}
                 onPointerDown={snapshot} onChange={e => editAudio(a.id, { [key]: +e.target.value }, false)} /></label>
             ))}
-            <button disabled={busy} onClick={separate}>Audio separator</button><button onClick={() => saveAudio(a)}>Save as MP3</button>
+            <button disabled={busy} onClick={separate}>Audio separator</button>
             <button onClick={split}>Split at playhead</button><button onClick={duplicate}>Duplicate</button><button onClick={remove}>Delete</button>
           </div>
         ))}
-        {selected && !selected.image && !capSel && <button onClick={detach}>Detach audio from video</button>}
         {captions.filter(k => k.id === capSel).map(k => (
           <div key={k.id} className="stage">
             <label>Text<textarea id="text-content" value={k.text} onFocus={snapshot} onChange={e => editText(k.id, { text: e.target.value }, false)} /></label>
@@ -457,7 +462,7 @@ export default function App() {
               onDoubleClick={() => setRight('Properties')} onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
               {handle(trimClip(i, true))}{c.name}{handle(trimClip(i, false))}</button>
           ))}</div>
-          {[['original', 'Video audio'], ['voice', 'Voice'], ['music', 'Music'], ['sfx', 'SFX']].map(([key, name]) => [
+          {[['original', 'Video audio'], ['voice', 'Voice'], ['music', 'Music'], ['sfx', 'SFX']].filter(([key]) => key !== 'original' || audio.some(a => a.track === key)).map(([key, name]) => [
             <button key={key} className="mute" title={`Mute or unmute ${name}`} onClick={e => { e.stopPropagation(); change({ muted: { ...muted, [key]: !muted[key] } }); }}>{muted[key] ? '🔇' : '🔊'} {name}</button>,
             <div key={key + 'lane'} className="lane">{audio.filter(a => a.track === key).map(a => (
               <button key={a.id} className={'music' + (capSel === a.id ? ' on' : '')} style={{ left: at(a.at), width: at(len(a)) }}
