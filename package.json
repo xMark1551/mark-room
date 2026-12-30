@@ -8,7 +8,7 @@
     "start": "vite build && electron .",
     "dist": "vite build && electron-builder --win portable"
   },
-  "dependencies": { "ffmpeg-static": "5.2.0" },
+  "dependencies": { "ffmpeg-static": "5.2.0", "ws": "8.18.0" },
   "devDependencies": {
     "@vitejs/plugin-react": "4.3.4",
     "electron": "33.4.11",
@@ -20,7 +20,7 @@
   "build": {
     "appId": "com.example.cutroom",
     "productName": "Cutroom",
-    "files": ["main.js", "preload.js", "ai.js", "ui/**"],
+    "files": ["main.js", "preload.js", "ai.js", "comfy.js", "ui/**"],
     "asarUnpack": ["node_modules/ffmpeg-static/**"],
     "win": { "target": "portable" }
   }

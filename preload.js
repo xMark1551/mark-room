@@ -1,6 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   open: kind => ipcRenderer.invoke('open', kind),
+  comfy: (action, arg) => ipcRenderer.invoke(`comfy:${['config', 'url', 'workflow', 'generate', 'cancel', 'free'].find(a => a === action)}`, arg),
+  onProgress: fn => {
+    const listener = (_, value) => fn(value);
+    ipcRenderer.on('comfy:progress', listener);
+    return () => ipcRenderer.removeListener('comfy:progress', listener);
+  },
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),

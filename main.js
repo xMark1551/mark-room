@@ -3,6 +3,7 @@ const { execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { pathToFileURL } = require('url');
 require('./ai.js');
+require('./comfy.js');
 const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 const TYPES = { media: ['mp4','mov','webm','mkv','png','jpg','jpeg','webp'], music: ['mp3','wav','m4a','aac','ogg'] };

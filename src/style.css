@@ -52,3 +52,4 @@ footer { grid-column: 2 / -1; }
 .script, .script article { display: flex; flex-direction: column; gap: 8px; }
 .script article { border: 1px solid #2c2f37; border-radius: 6px; padding: 8px; }
 .script h3 input { width: 70px; }
+.script video { width: 100%; border-radius: 4px; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
+import Studio from './Studio.jsx';
 import { drawCaption, duration } from './media.js';
 
 const load = () => { try { return JSON.parse(localStorage.getItem('cutroom')) || {}; } catch { return {}; } };
@@ -151,6 +152,20 @@ export default function App() {
     change({ captions: added });
     setStatus(clips.length ? 'Subtitles added' : 'Subtitles added. Now add clips under them.');
   }
+  // Put a generated scene on the timeline, replacing its earlier take
+  async function addGenerated(file, scene) {
+    const max = await duration(file.url);
+    if (!max) throw new Error('The generated file cannot be played.');
+    const clip = { ...file, ...DEFAULTS, start: 0, max, length: max, scene };
+    setPlaying(false);
+    setP(old => {
+      past.current = [...past.current.slice(-49), old];
+      const found = old.clips.some(c => c.scene === scene);
+      let done = false;
+      const next = found ? old.clips.flatMap(c => c.scene !== scene ? [c] : done ? [] : (done = true, [clip])) : [...old.clips, clip];
+      return { ...old, clips: next, library: [...old.library, clip] };
+    });
+  }
   const newProject = () => { change({ clips: [], captions: [], music: null, library: [] }); setSel(0); setTime(0); };
 
   async function exportVideo() {
@@ -206,7 +221,7 @@ export default function App() {
         <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}>Export</button>
       </header>
-      <nav>{['Pipeline', 'Script', 'Media', 'Sounds'].map(n => <button key={n} className={tab === n ? 'primary' : ''} onClick={() => setTab(n)}>{n}</button>)}</nav>
+      <nav>{['Pipeline', 'Script', 'AI Video', 'Media', 'Sounds'].map(n => <button key={n} className={tab === n ? 'primary' : ''} onClick={() => setTab(n)}>{n}</button>)}</nav>
       <section className="left" hidden={!panels.library}>
         <h3>{tab}</h3>
         {tab === 'Pipeline' && stages.map(([name, done, detail, label, action], i) => (
@@ -216,6 +231,7 @@ export default function App() {
           </div>
         ))}
         {tab === 'Script' && <Script script={script} setScript={setScript} />}
+        <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
         {(tab === 'Media' || tab === 'Sounds') && <>
         <div className="grid">{library.filter(f => !!f.audio === (tab === 'Sounds')).map((f, i) => (
           <button key={i} className="item" title={f.name} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
