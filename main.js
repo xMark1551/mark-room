@@ -28,8 +28,8 @@ const run = args => new Promise((ok, fail) =>
 const hasAudio = file => new Promise(ok =>
   execFile(ffmpeg, ['-i', file], (_, __, err) => ok(/Audio:/.test(err))));
 
-ipcMain.handle('export', async (_, { clips, captions, music }) => {
-  const save = await dialog.showSaveDialog({ defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
+ipcMain.handle('export', async (event, { clips, captions, music }) => {
+  const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
   if (save.canceled) return null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-'));
   try {

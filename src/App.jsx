@@ -38,7 +38,9 @@ export default function App() {
   const [script, setScript] = useState(() => { try { return JSON.parse(localStorage.getItem('cutroom-script'))?.script ?? null; } catch { return null; } });
   useEffect(() => { try { localStorage.setItem('cutroom-script', JSON.stringify({ script })); } catch {} }, [script]);
   const [panels, setPanels] = useState({ library: true, properties: true });
-  const audio = useRef(new Audio()), past = useRef([]), clipboard = useRef(null);
+  const audio = useRef(new Audio()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const record = state => { past.current = [...past.current.slice(-49), state]; future.current = []; };
 
   const total = clips.reduce((s, c) => s + len(c), 0);
   const t = Math.min(time, total);
@@ -51,17 +53,69 @@ export default function App() {
   useEffect(() => { save(); }, [p]);
 
   // Every change goes through here, so it can be undone
-  const change = (patch, record = true) => {
-    if (record) past.current = [...past.current.slice(-49), p];
+  const change = (patch, keep = true) => {
+    if (keep) record(p);
     setPlaying(false); setP(old => ({ ...old, ...patch }));
   };
   const setClips = (next, select = sel) => {
     change({ clips: next }); setCapSel(null);
     setSel(Math.max(0, Math.min(select, next.length - 1)));
   };
-  const update = (patch, record) => selected && change({ clips: clips.map((c, i) => i === sel ? { ...c, ...patch } : c) }, record);
-  const snapshot = () => { past.current = [...past.current.slice(-49), p]; };
-  const undo = () => { const last = past.current.pop(); if (last) { setPlaying(false); setP(last); setSel(0); setCapSel(null); } };
+  const update = (patch, keep) => selected && change({ clips: clips.map((c, i) => i === sel ? { ...c, ...patch } : c) }, keep);
+  const editText = (id, patch, keep) => change({ captions: captions.map(k => k.id === id ? { ...k, ...patch } : k) }, keep);
+  const snapshot = () => record(p);
+  const travel = (from, to) => { const state = from.current.pop(); if (state) { to.current.push(p); setPlaying(false); setP(state); setSel(0); setCapSel(null); } };
+  const undo = () => travel(past, future), redo = () => travel(future, past);
+  const duplicate = () => {
+    const k = captions.find(c => c.id === capSel);
+    if (k) change({ captions: [...captions, { ...k, id: crypto.randomUUID(), y: (k.y ?? 1450) - 150 }] });
+    else if (selected) setClips(clips.toSpliced(sel + 1, 0, { ...selected }), sel + 1);
+  };
+  function removeMedia(f, everywhere) {
+    const used = music?.path === f.path || clips.some(c => c.path === f.path);
+    if (everywhere && used && !window.confirm(`${f.name} is on the timeline. Remove it there too? Your file on disk stays.`)) return;
+    change({ library: library.filter(x => x.path !== f.path),
+      ...(everywhere && { clips: clips.filter(c => c.path !== f.path), music: music?.path === f.path ? null : music }) });
+    setSel(0);
+  }
+  // Drag on the timeline: apply(startingState, secondsMoved) returns the new state
+  function drag(e, apply) {
+    e.stopPropagation(); e.preventDefault();
+    const scale = total / e.target.closest('.lane').getBoundingClientRect().width;
+    const base = p, x = e.clientX;
+    let moved = false;
+    const move = m => {
+      if (!moved && Math.abs(m.clientX - x) < 4) return;
+      if (!moved) { record(base); moved = true; setPlaying(false); }
+      setP(apply(base, (m.clientX - x) * scale));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true });
+  }
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const dragText = (id, edge) => (state, d) => ({ ...state, captions: state.captions.map(k => {
+    if (k.id !== id) return k;
+    if (edge === 'from') return { ...k, from: clamp(k.from + d, 0, k.to - 0.2) };
+    if (edge === 'to') return { ...k, to: Math.max(k.from + 0.2, k.to + d) };
+    const from = Math.max(0, k.from + d);
+    return { ...k, from, to: from + k.to - k.from };
+  }) });
+  const trimClip = (i, left) => (state, d) => ({ ...state, clips: state.clips.map((c, j) => {
+    if (j !== i) return c;
+    const s = d * (c.speed ?? 1), max = c.image ? Infinity : c.max;
+    if (!left) return { ...c, length: clamp(c.length + s, 0.2, max - c.start) };
+    const cut = clamp(s, c.image ? -Infinity : -c.start, c.length - 0.2);
+    return { ...c, start: c.image ? 0 : c.start + cut, length: c.length - cut };
+  }) });
+  const moveClip = i => (state, d) => {
+    const clip = state.clips[i], others = state.clips.toSpliced(i, 1);
+    const middle = state.clips.slice(0, i).reduce((s, c) => s + len(c), 0) + len(clip) / 2 + d;
+    let at = 0, before = 0;
+    for (const c of others) { if (before + len(c) / 2 < middle) at++; before += len(c); }
+    setSel(at);
+    return { ...state, clips: others.toSpliced(at, 0, clip) };
+  };
+  const handle = apply => <u onPointerDown={e => drag(e, apply)} />;
 
   useEffect(() => {
     if (!playing) return;
@@ -159,7 +213,7 @@ export default function App() {
     const clip = { ...file, ...DEFAULTS, start: 0, max, length: max, scene };
     setPlaying(false);
     setP(old => {
-      past.current = [...past.current.slice(-49), old];
+      record(old);
       const found = old.clips.some(c => c.scene === scene);
       let done = false;
       const next = found ? old.clips.flatMap(c => c.scene !== scene ? [c] : done ? [] : (done = true, [clip])) : [...old.clips, clip];
@@ -171,7 +225,7 @@ export default function App() {
   async function exportVideo() {
     if (!clips.length) return setStatus('Add a clip before exporting');
     const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 });
-    const caps = captions.map(k => { drawCaption(canvas, k.text); return { from: k.from, to: k.to, png: canvas.toDataURL() }; });
+    const caps = captions.map(k => { drawCaption(canvas, [k]); return { from: k.from, to: k.to, png: canvas.toDataURL() }; });
     setPlaying(false); setBusy(true); setStatus('Exporting…');
     try {
       const out = await window.api.export({ clips, captions: caps, music });
@@ -186,6 +240,10 @@ export default function App() {
       if (e.target.matches('input:not([type=range]), textarea, select')) return;
       const key = e.key.toLowerCase();
       if (e.ctrlKey && key === 'z') undo();
+      else if (e.ctrlKey && key === 'y') redo();
+      else if (e.ctrlKey && key === 'd') duplicate();
+      else if (e.ctrlKey && key === 's') setStatus(save() ? 'Project saved' : 'Could not save');
+      else if (key === 'arrowleft' || key === 'arrowright') { setPlaying(false); setTime(clamp(t + (key === 'arrowleft' ? -0.1 : 0.1), 0, total)); }
       else if (e.ctrlKey && key === 'x') cut();
       else if (e.ctrlKey && key === 'v') paste();
       else if (e.ctrlKey || e.altKey) return;
@@ -215,7 +273,7 @@ export default function App() {
       <header>
         <b>Mark Room</b>
         <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
-        <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
+        <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Redo  Ctrl+Y', redo], ['Duplicate  Ctrl+D', duplicate], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
         <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n === 'library' ? 'left' : 'right'} panel`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
         <span>{status}</span>
         <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
@@ -234,7 +292,11 @@ export default function App() {
         <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
         {(tab === 'Media' || tab === 'Sounds') && <>
         <div className="grid">{library.filter(f => !!f.audio === (tab === 'Sounds')).map((f, i) => (
-          <button key={i} className="item" title={f.name} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
+          <div key={i} className="media">
+            <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
+            <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
+            <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
+          </div>
         ))}</div>
         <button onClick={importMedia}>+ Import {tab === 'Sounds' ? 'music' : 'media'}</button>
         </>}
@@ -242,7 +304,9 @@ export default function App() {
       <main>
         <h3>Preview</h3>
         <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing}
-          caption={captions.filter(k => t >= k.from && t < k.to).map(k => k.text).join(' ')} />
+          captions={captions.filter(k => t >= k.from && t < k.to)}
+          onSelect={id => { setCapSel(id); setRight('Properties'); }}
+          onMove={(id, x, y, first) => { if (first) snapshot(); editText(id, { x, y }, false); }} />
         <div className="controls">
           <button onClick={() => pick(index - 1)}>Previous</button>
           <button className="primary" onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
@@ -256,6 +320,14 @@ export default function App() {
         <div className="row">{['Assistant', 'Properties'].map(n => <button key={n} className={right === n ? 'primary' : ''} onClick={() => setRight(n)}>{n}</button>)}</div>
         <div className="fill" hidden={right !== 'Assistant'}><Assistant script={script} setScript={setScript} /></div>
       <aside className="props" hidden={right !== 'Properties'}>
+        {captions.filter(k => k.id === capSel).map(k => (
+          <div key={k.id} className="stage">
+            <label>Text<textarea id="text-content" value={k.text} onFocus={snapshot} onChange={e => editText(k.id, { text: e.target.value }, false)} /></label>
+            <label>Size<input type="range" min="30" max="220" value={k.size ?? 90} onPointerDown={snapshot} onChange={e => editText(k.id, { size: +e.target.value }, false)} /></label>
+            <label>Color<input type="color" value={k.color ?? '#ffffff'} onChange={e => editText(k.id, { color: e.target.value })} /></label>
+            <button onClick={duplicate}>Duplicate text</button><button onClick={remove}>Delete text</button>
+          </div>
+        ))}
         {PROPS.map(([key, label, min, max, step]) => (
           <label key={key}>{label} <small>{selected?.[key] ?? DEFAULTS[key]}</small>
             <input type="range" min={min} max={max} step={step} disabled={!selected} value={selected?.[key] ?? DEFAULTS[key]}
@@ -267,6 +339,7 @@ export default function App() {
       <footer>
         <div className="tools">
           <b>Timeline</b>
+          <label>Zoom <input type="range" min="1" max="8" step="0.5" value={zoom} onChange={e => setZoom(+e.target.value)} /></label>
           <button onClick={cut}>Cut</button><button onClick={split}>Split</button><button onClick={trim}>Trim</button>
           <button onClick={remove}>Delete</button>
           <input value={text} onChange={e => setText(e.target.value)} placeholder="Text to add" aria-label="Text to add" />
@@ -276,25 +349,28 @@ export default function App() {
             <option value="none">Filters: none</option><option value="gray">Black and white</option><option value="sepia">Sepia</option>
           </select>
         </div>
-        <div className="tracks" onClick={e => {
+        <div className="scroll"><div className="tracks" style={{ width: `${zoom * 100}%` }} onClick={e => {
           const box = e.currentTarget.querySelector('.lane').getBoundingClientRect();
           setPlaying(false); setTime(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * total);
         }}>
           <span>Text</span>
           <div className="lane">{captions.map(k => (
             <button key={k.id} className={'text' + (capSel === k.id ? ' on' : '')} style={{ left: at(k.from), width: at(k.to - k.from) }}
-              onClick={() => setCapSel(k.id)}>{k.text}</button>
+              onPointerDown={e => { setCapSel(k.id); drag(e, dragText(k.id)); }}
+              onDoubleClick={() => { setRight('Properties'); setTimeout(() => document.getElementById('text-content')?.focus()); }}>
+              {handle(dragText(k.id, 'from'))}{k.text}{handle(dragText(k.id, 'to'))}</button>
           ))}</div>
           <span>Video</span>
           <div className="lane">{clips.map((c, i) => (
             <button key={i} className={'video' + (i === sel && !capSel ? ' on' : '')} style={{ left: at(startOf(i)), width: at(len(c)) }}
-              onClick={() => { setSel(i); setCapSel(null); }}>{c.name}</button>
+              onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
+              {handle(trimClip(i, true))}{c.name}{handle(trimClip(i, false))}</button>
           ))}</div>
           <span>Audio</span>
           <div className="lane">{music && <button className="music" style={{ left: 0, width: '100%' }} title="Click to remove"
             onClick={() => change({ music: null })}>{music.name}</button>}</div>
           <div className="head" style={{ left: `calc(56px + (100% - 56px) * ${total ? t / total : 0})` }} />
-        </div>
+        </div></div>
       </footer>
     </div>
   );

@@ -31,6 +31,12 @@ details button { text-align: left; }
 .lane button { position: absolute; top: 1px; bottom: 1px; padding: 0 5px; text-align: left; overflow: hidden; white-space: nowrap; }
 .lane .text { background: #6b528f; } .lane .video { background: #325f85; } .lane .music { background: #25705f; }
 .lane .on { outline: 2px solid #fff; }
+.scroll { overflow: auto; min-height: 0; }
+.lane button { touch-action: none; }
+.lane u { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; background: #fff5; }
+.lane u:first-child { left: 0; } .lane u:last-child { right: 0; }
+.media { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; } .media .item { width: 100%; } .media > button:not(.item) { flex: 1; padding: 2px; }
+.tools label { display: flex; align-items: center; gap: 4px; } .tools label input { width: 90px; }
 .head { position: absolute; top: 0; bottom: 0; width: 1px; background: #f66; pointer-events: none; }
 textarea { background: #2c2f37; color: inherit; border: 0; border-radius: 4px; padding: 7px; font: inherit; width: 100%; resize: vertical; }
 label input, label textarea { display: block; width: 100%; }
