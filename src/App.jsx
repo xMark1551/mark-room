@@ -42,6 +42,8 @@ export default function App() {
   const [panels, setPanels] = useState({ library: true, properties: true });
   const players = useRef(new Map()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
   const [zoom, setZoom] = useState(1);
+  const latest = useRef();
+  latest.current = p; // separation is slow, so read the project as it is when it finishes
   const record = state => { past.current = [...past.current.slice(-49), state]; future.current = []; };
 
   const total = clips.reduce((s, c) => s + len(c), 0);
@@ -161,6 +163,37 @@ export default function App() {
       audio: [...audio, { id, track: 'original', path: c.path, url: c.url, name: c.name, at: startOf(sel), start: c.start,
         length: c.length, max: c.max, speed: c.speed ?? 1, volume: 1, fadeIn: 0, fadeOut: 0 }] });
     setCapSel(id);
+  }
+  // Split the selected video or audio clip into Voice, Music and SFX lanes
+  async function separate() {
+    const item = audio.find(x => x.id === capSel), source = item ?? (capSel ? null : selected);
+    if (!source || source.image) return setStatus('Select a video or audio clip first');
+    if (!item && source.volume === 0) return setStatus('This clip is muted. Select its audio clip instead.');
+    setBusy(true); setStatus('Separating audio… The first time downloads the model.');
+    try {
+      const stems = await window.api.splitStems({ path: source.path, start: source.start, length: source.length });
+      if (!stems) return setStatus(`${source.name} has no sound`);
+      const now = latest.current, i = now.clips.indexOf(source);
+      if (item ? !now.audio.includes(source) : i < 0) return setStatus('The clip changed while separating. Try again.');
+      const at = item ? source.at : now.clips.slice(0, i).reduce((s, c) => s + len(c), 0);
+      const lanes = { dialogue: 'voice', music: 'music', effects: 'sfx' };
+      const added = stems.map(s => ({ id: crypto.randomUUID(), track: lanes[s.name], path: s.path, url: s.url,
+        name: `${s.name} - ${source.name}`, at, start: 0, length: source.length, max: source.length,
+        speed: source.speed ?? 1, loop: !!source.loop, volume: source.volume ?? 1,
+        fadeIn: source.fadeIn ?? 0, fadeOut: source.fadeOut ?? 0 }));
+      record(now); setPlaying(false);
+      setP({ ...now, clips: item ? now.clips : now.clips.map((c, j) => j === i ? { ...c, volume: 0 } : c),
+        audio: [...now.audio.filter(a => a !== source), ...added] });
+      setCapSel(null);
+      setStatus(`Separated ${source.name} into dialogue, music and effects`);
+    } catch (e) { setStatus('Separation failed. ' + e.message); }
+    finally { setBusy(false); }
+  }
+  async function saveAudio(item) {
+    try {
+      const out = await window.api.saveAudio(item);
+      if (out) setStatus(`Saved to ${out}`);
+    } catch (e) { setStatus('Saving audio failed. ' + e.message); }
   }
   const editAudio = (id, patch, keep) => change({ audio: audio.map(a => a.id === id ? { ...a, ...patch } : a) }, keep);
   const dragAudio = (id, edge) => (state, d) => ({ ...state, audio: state.audio.map(a => {
@@ -372,6 +405,7 @@ export default function App() {
               <label key={key}>{label} <small>{a[key] ?? 0}</small><input type="range" min="0" max={max} step="0.05" value={a[key] ?? 0}
                 onPointerDown={snapshot} onChange={e => editAudio(a.id, { [key]: +e.target.value }, false)} /></label>
             ))}
+            <button disabled={busy} onClick={separate}>Audio separator</button><button onClick={() => saveAudio(a)}>Save as MP3</button>
             <button onClick={split}>Split at playhead</button><button onClick={duplicate}>Duplicate</button><button onClick={remove}>Delete</button>
           </div>
         ))}
@@ -398,6 +432,7 @@ export default function App() {
           <label>Zoom <input type="range" min="1" max="8" step="0.5" value={zoom} onChange={e => setZoom(+e.target.value)} /></label>
           <button onClick={cut}>Cut</button><button onClick={split}>Split</button><button onClick={trim}>Trim</button>
           <button onClick={remove}>Delete</button>
+          <button disabled={busy} onClick={separate} title="Split the selected clip into dialogue, music and effects">Audio separator</button>
           <input value={text} onChange={e => setText(e.target.value)} placeholder="Text to add" aria-label="Text to add" />
           <button onClick={addText}>Add text</button>
           <button className={selected?.fade ? 'primary' : ''} onClick={() => update({ fade: !selected.fade })}>Transitions: fade</button>

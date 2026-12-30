@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, utilityProcess } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { pathToFileURL } = require('url');
@@ -27,6 +27,49 @@ const run = args => new Promise((ok, fail) =>
   execFile(ffmpeg, ['-y', ...args], { maxBuffer: 1 << 26 }, (e, _, err) => e ? fail(new Error(err.slice(-600))) : ok()));
 const hasAudio = file => new Promise(ok =>
   execFile(ffmpeg, ['-i', file], (_, __, err) => ok(/Audio:/.test(err))));
+
+// Split a sound into dialogue, music and sound effects
+const runModel = data => new Promise((ok, fail) => {
+  const child = utilityProcess.fork(path.join(__dirname, 'separate.mjs'));
+  child.once('message', m => { m.error ? fail(new Error(m.error)) : ok(); child.kill(); });
+  child.once('exit', code => fail(new Error(`Separation stopped (code ${code}).`)));
+  child.postMessage(data);
+});
+ipcMain.handle('splitStems', async (_, { path: file, start, length }) => {
+  if (!await hasAudio(file)) return null;
+  // Saved projects point at these files, so they live in the app's data folder, not in temp
+  const root = path.join(app.getPath('userData'), 'stems');
+  fs.mkdirSync(root, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, 'split-'));
+  try {
+    const pcm = ['-f', 'f32le', '-ar', '44100', '-ac', '2'];
+    const input = path.join(dir, 'input.f32');
+    await run(['-ss', String(start), '-t', String(length), '-i', file, '-vn', ...pcm, input]);
+    const names = ['dialogue', 'music', 'effects'];
+    const outputs = Object.fromEntries(names.map(n => [n, path.join(dir, `${n}.f32`)]));
+    await runModel({ input, outputs });
+    const stems = [];
+    for (const name of names) {
+      const wav = path.join(dir, `${name}.wav`);
+      await run([...pcm, '-i', outputs[name], wav]);
+      fs.rmSync(outputs[name]);
+      stems.push({ name, path: wav, url: pathToFileURL(wav).href });
+    }
+    fs.rmSync(input);
+    return stems;
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+ipcMain.handle('saveAudio', async (event, { path: file, name, start, length }) => {
+  const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender),
+    { defaultPath: `${path.parse(name).name}.mp3`, filters: [{ name: 'MP3', extensions: ['mp3'] }] });
+  if (save.canceled) return null;
+  await run(['-ss', String(start), '-t', String(length), '-i', file, '-vn', '-c:a', 'libmp3lame', '-q:a', '2', save.filePath]);
+  return save.filePath;
+});
 
 ipcMain.handle('export', async (event, { clips, captions, audio = [] }) => {
   const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });

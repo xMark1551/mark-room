@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('comfy:progress', listener);
     return () => ipcRenderer.removeListener('comfy:progress', listener);
   },
+  splitStems: clip => ipcRenderer.invoke('splitStems', clip),
+  saveAudio: track => ipcRenderer.invoke('saveAudio', track),
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),

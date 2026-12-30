@@ -63,3 +63,4 @@ footer { grid-column: 2 / -1; }
 .tracks { grid-template-columns: 90px 1fr; gap: 3px 6px; }
 .lane { height: 24px; }
 .tracks .mute { padding: 2px 4px; text-align: left; font-size: 11px; white-space: nowrap; }
+button:disabled { opacity: .5; cursor: default; }
