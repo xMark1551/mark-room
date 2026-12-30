@@ -1,10 +1,13 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, utilityProcess } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { pathToFileURL } = require('url');
+require('./ai.js');
+require('./comfy.js');
 const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 const TYPES = { media: ['mp4','mov','webm','mkv','png','jpg','jpeg','webp'], music: ['mp3','wav','m4a','aac','ogg'] };
+TYPES.all = [...TYPES.media, ...TYPES.music];
 
 app.whenReady().then(() => {
   const win = new BrowserWindow({ width: 1200, height: 800, autoHideMenuBar: true,
@@ -17,7 +20,7 @@ ipcMain.handle('open', async (_, kind) => {
   const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'],
     filters: [{ name: kind, extensions: TYPES[kind] }] });
   return r.filePaths.map(p => ({ path: p, url: pathToFileURL(p).href, name: path.basename(p),
-    image: /\.(png|jpe?g|webp)$/i.test(p) }));
+    image: /\.(png|jpe?g|webp)$/i.test(p), audio: /\.(mp3|wav|m4a|aac|ogg)$/i.test(p) }));
 });
 
 const run = args => new Promise((ok, fail) =>
@@ -25,21 +28,71 @@ const run = args => new Promise((ok, fail) =>
 const hasAudio = file => new Promise(ok =>
   execFile(ffmpeg, ['-i', file], (_, __, err) => ok(/Audio:/.test(err))));
 
-ipcMain.handle('export', async (_, { clips, captions, music }) => {
-  const save = await dialog.showSaveDialog({ defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
+// Split a sound into dialogue, music and sound effects
+const runModel = data => new Promise((ok, fail) => {
+  const child = utilityProcess.fork(path.join(__dirname, 'separate.mjs'));
+  child.once('message', m => { m.error ? fail(new Error(m.error)) : ok(); child.kill(); });
+  child.once('exit', code => fail(new Error(`Separation stopped (code ${code}).`)));
+  child.postMessage(data);
+});
+ipcMain.handle('splitStems', async (_, { path: file, start, length }) => {
+  if (!await hasAudio(file)) return null;
+  // Saved projects point at these files, so they live in the app's data folder, not in temp
+  const root = path.join(app.getPath('userData'), 'stems');
+  fs.mkdirSync(root, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, 'split-'));
+  try {
+    const pcm = ['-f', 'f32le', '-ar', '44100', '-ac', '2'];
+    const input = path.join(dir, 'input.f32');
+    await run(['-ss', String(start), '-t', String(length), '-i', file, '-vn', ...pcm, input]);
+    const names = ['dialogue', 'music', 'effects'];
+    const outputs = Object.fromEntries(names.map(n => [n, path.join(dir, `${n}.f32`)]));
+    await runModel({ input, outputs });
+    const stems = [];
+    for (const name of names) {
+      const wav = path.join(dir, `${name}.wav`);
+      await run([...pcm, '-i', outputs[name], wav]);
+      fs.rmSync(outputs[name]);
+      stems.push({ name, path: wav, url: pathToFileURL(wav).href });
+    }
+    fs.rmSync(input);
+    return stems;
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+ipcMain.handle('saveAudio', async (event, { path: file, name, start, length }) => {
+  const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender),
+    { defaultPath: `${path.parse(name).name}.mp3`, filters: [{ name: 'MP3', extensions: ['mp3'] }] });
+  if (save.canceled) return null;
+  await run(['-ss', String(start), '-t', String(length), '-i', file, '-vn', '-c:a', 'libmp3lame', '-q:a', '2', save.filePath]);
+  return save.filePath;
+});
+
+ipcMain.handle('export', async (event, { clips, captions, audio = [] }) => {
+  const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
   if (save.canceled) return null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-'));
   try {
     // 1. Make every clip the same size, frame rate and audio format
-    const vf = 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p';
     const parts = [];
     for (const [i, c] of clips.entries()) {
       const out = path.join(tmp, `part${i}.mp4`);
       const input = c.image ? ['-loop', '1', '-i', c.path] : ['-ss', String(c.start), '-i', c.path];
       const sound = !c.image && await hasAudio(c.path);
+      const { scale = 1, rotation = 0, opacity = 1, volume = 1, speed = 1, filter, fade } = c;
+      const length = c.length / speed, angle = rotation * Math.PI / 180;
+      const look = { gray: 'hue=s=0', sepia: 'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131' }[filter];
+      const fades = fade ? [`fade=t=in:d=0.5:alpha=1`, `fade=t=out:st=${Math.max(0, length - 0.5)}:d=0.5:alpha=1`] : [];
+      const video = ['scale=1080:1920:force_original_aspect_ratio=decrease', `scale=iw*${scale}:ih*${scale}`, 'setsar=1',
+        ...(look ? [look] : []), `setpts=(PTS-STARTPTS)/${speed}`, 'fps=30', 'format=rgba',
+        `rotate=${angle}:ow=rotw(${angle}):oh=roth(${angle}):c=none`, `colorchannelmixer=aa=${opacity}`, ...fades].join(',');
+      const audio = sound ? `[0:a:0]atempo=${speed},volume=${volume},apad[a]` : '[1:a]anull[a]';
       await run([...input, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
-        '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a', '-vf', vf, '-af', 'apad',
-        '-t', String(c.length), '-c:v', 'libx264', '-c:a', 'aac', '-ar', '48000', '-ac', '2', out]);
+        '-filter_complex', `color=black:s=1080x1920:r=30[bg];[0:v:0]${video}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v];${audio}`,
+        '-map', '[v]', '-map', '[a]', '-t', String(length), '-c:v', 'libx264', '-c:a', 'aac', '-ar', '48000', '-ac', '2', out]);
       parts.push(`file 'part${i}.mp4'`);
     }
     const list = path.join(tmp, 'list.txt'), joined = path.join(tmp, 'joined.mp4');
@@ -56,9 +109,20 @@ ipcMain.handle('export', async (_, { clips, captions, music }) => {
       filters.push(`[${v}][${i + 1}:v]overlay=enable='between(t,${c.from},${c.to})'[v${i}]`);
       v = `v${i}`;
     });
-    if (music) {
-      args.push('-stream_loop', '-1', '-i', music.path);
-      filters.push(`[${captions.length + 1}:a]volume=0.25[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]`);
+    let count = captions.length;
+    const mix = [];
+    for (const c of audio) {
+      if (!await hasAudio(c.path)) continue;
+      const speed = c.speed ?? 1, length = c.length / speed, n = ++count;
+      args.push(...(c.loop ? ['-stream_loop', '-1'] : []), '-i', c.path);
+      const chain = [`atrim=start=${c.start}:duration=${c.length}`, 'asetpts=PTS-STARTPTS', `atempo=${speed}`, 'aresample=48000', `volume=${c.volume ?? 1}`];
+      if (c.fadeIn) chain.push(`afade=t=in:d=${c.fadeIn}`);
+      if (c.fadeOut) chain.push(`afade=t=out:st=${Math.max(0, length - c.fadeOut)}:d=${c.fadeOut}`);
+      filters.push(`[${n}:a]${chain.join(',')},adelay=${Math.round(c.at * 1000)}:all=1[m${n}]`);
+      mix.push(`[m${n}]`);
+    }
+    if (mix.length) {
+      filters.push(`[0:a]${mix.join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0,alimiter=limit=0.95:level=0[a]`);
       a = 'a';
     }
     if (filters.length) args.push('-filter_complex', filters.join(';'));
