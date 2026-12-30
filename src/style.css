@@ -2,13 +2,13 @@
 body { background: #111216; color: #e8e9ed; font: 12px "Segoe UI", sans-serif; }
 [hidden] { display: none !important; }
 #app { display: grid; grid-template-rows: auto minmax(0, 1fr) 210px; gap: 6px; height: 100vh; padding: 4px; }
-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+header { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; }
 header > b { font-size: 14px; }
 header > span { flex: 1; text-align: center; overflow: hidden; white-space: nowrap; }
 aside, main, footer { background: #1c1e24; border-radius: 6px; padding: 8px; min-height: 0; }
 aside { overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 .library { grid-column: 1; } main { grid-column: 2; display: flex; flex-direction: column; gap: 8px; } .props { grid-column: 3; }
-footer { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+footer { grid-column: 1 / 4; grid-row: 3; display: flex; flex-direction: column; gap: 8px; }
 h3 { font-size: 12px; }
 button, summary, select, input:not([type=range]) { background: #2c2f37; color: inherit; border: 0; border-radius: 4px; padding: 7px 11px; font: inherit; cursor: pointer; }
 button:hover, summary:hover { filter: brightness(1.2); }
@@ -34,10 +34,9 @@ details button { text-align: left; }
 .head { position: absolute; top: 0; bottom: 0; width: 1px; background: #f66; pointer-events: none; }
 textarea { background: #2c2f37; color: inherit; border: 0; border-radius: 4px; padding: 7px; font: inherit; width: 100%; resize: vertical; }
 label input, label textarea { display: block; width: 100%; }
-.script { grid-column: 1 / -1; grid-row: 2 / -1; display: grid; grid-template-columns: 240px 1fr; gap: 6px; min-height: 0; }
-.script section, .script article { display: flex; flex-direction: column; gap: 8px; }
-.script section { overflow: auto; padding: 8px; }
-.script section > * { flex-shrink: 0; }
+.side { grid-column: 4; grid-row: 2 / 4; min-height: 0; overflow: auto; }
+.script, .script section, .script article { display: flex; flex-direction: column; gap: 8px; }
+.script aside { overflow: visible; flex-shrink: 0; }
 .script article { background: #1c1e24; border-radius: 6px; padding: 8px; }
 .script h3 input { width: 70px; }
-.script .tools input { flex: 1; }
+.script .tools input { flex: 1; min-width: 100%; }

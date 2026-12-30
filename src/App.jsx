@@ -143,7 +143,7 @@ export default function App() {
         from: from + i * seconds / parts, to: from + (i + 1) * seconds / parts });
       from += seconds;
     }
-    change({ captions: added }); setWriting(false);
+    change({ captions: added });
     setStatus(clips.length ? 'Subtitles added' : 'Subtitles added. Now add clips under them.');
   }
   const newProject = () => { change({ clips: [], captions: [], music: null, library: [] }); setSel(0); setTime(0); };
@@ -162,7 +162,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = e => {
-      if (writing || e.target.matches('input:not([type=range]), textarea')) return;
+      if (e.target.matches('input:not([type=range]), textarea, select')) return;
       const key = e.key.toLowerCase();
       if (e.ctrlKey && key === 'z') undo();
       else if (e.ctrlKey && key === 'x') cut();
@@ -180,18 +180,18 @@ export default function App() {
 
   const at = s => `${total ? s / total * 100 : 0}%`;
   return (
-    <div id="app" style={{ gridTemplateColumns: `${panels.library ? '200px' : '0'} 1fr ${panels.properties ? '190px' : '0'}` }}>
+    <div id="app" style={{ gridTemplateColumns: `${panels.library ? '200px' : '0'} 1fr ${panels.properties ? '190px' : '0'} ${writing ? '300px' : '0'}` }}>
       <header>
         <b>Video Editor</b>
         <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
         <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
         <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n}`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
-        <button className={writing ? 'primary' : ''} onClick={() => { setPlaying(false); setWriting(!writing); }}>{writing ? 'Back to editor' : 'AI Script'}</button>
+        <button className={writing ? 'primary' : ''} onClick={() => setWriting(!writing)}>AI Script</button>
         <span>{status}</span>
         <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}>Export</button>
       </header>
-      {writing ? <Script onSubtitles={addSubtitles} /> : <>
+      <div className="side" hidden={!writing}><Script onSubtitles={addSubtitles} /></div>
       <aside className="library" hidden={!panels.library}>
         <h3>Media Library</h3>
         <div className="grid">{library.map((f, i) => (
@@ -251,7 +251,6 @@ export default function App() {
           <div className="head" style={{ left: `calc(56px + (100% - 56px) * ${total ? t / total : 0})` }} />
         </div>
       </footer>
-      </>}
     </div>
   );
 }
