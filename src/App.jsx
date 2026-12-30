@@ -2,50 +2,58 @@ import { useEffect, useRef, useState } from 'react';
 import Preview from './Preview.jsx';
 import { drawCaption, duration } from './media.js';
 
-function load() {
-  try { return JSON.parse(localStorage.getItem('cutroom')) || {}; } catch { return {}; }
-}
+const load = () => { try { return JSON.parse(localStorage.getItem('cutroom')) || {}; } catch { return {}; } };
+const DEFAULTS = { scale: 1, rotation: 0, opacity: 1, volume: 1, speed: 1, filter: 'none', fade: false };
+const PROPS = [['scale', 'Scale', 0.2, 2, 0.05], ['rotation', 'Rotation', -180, 180, 1], ['opacity', 'Opacity', 0, 1, 0.05],
+  ['volume', 'Volume', 0, 2, 0.05], ['speed', 'Speed', 0.5, 2, 0.05]];
+const len = c => c.length / (c.speed ?? 1); // seconds on the timeline
+const clock = s => new Date(Math.floor(s) * 1000).toISOString().slice(11, 19);
+const Thumb = ({ f }) => f.audio ? <i>♪</i> : f.image ? <img src={f.url} alt="" /> : <video src={f.url + '#t=0.1'} muted preload="metadata" />;
+const Menu = ({ name, items }) => (
+  <details onClick={e => { if (e.target.tagName === 'BUTTON') e.currentTarget.open = false; }}
+    onMouseLeave={e => { e.currentTarget.open = false; }}>
+    <summary>{name}</summary>
+    <div>{items.map(([label, fn]) => <button key={label} onClick={fn}>{label}</button>)}</div>
+  </details>
+);
 
 export default function App() {
   const [saved] = useState(load);
-  const [clips, setClips] = useState(saved.clips ?? []);
-  const [captions, setCaptions] = useState(saved.captions ?? []);
-  const [music, setMusic] = useState(saved.music ?? null);
+  const [p, setP] = useState({ clips: saved.clips ?? [], captions: saved.captions ?? [],
+    music: saved.music ?? null, library: saved.library ?? saved.clips ?? [] });
+  const { clips, captions, music, library } = p;
   const [sel, setSel] = useState(0);
+  const [capSel, setCapSel] = useState(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [text, setText] = useState('');
-  const [status, setStatus] = useState('Add a video or picture to start.');
+  const [status, setStatus] = useState('My Project');
   const [busy, setBusy] = useState(false);
-  const audio = useRef(new Audio());
+  const [panels, setPanels] = useState({ library: true, properties: true });
+  const audio = useRef(new Audio()), past = useRef([]), clipboard = useRef(null);
 
-  const total = clips.reduce((s, c) => s + c.length, 0);
+  const total = clips.reduce((s, c) => s + len(c), 0);
   const t = Math.min(time, total);
-  const startOf = i => clips.slice(0, i).reduce((s, c) => s + c.length, 0);
-  let end = 0;
-  let index = clips.findIndex(c => (end += c.length) > t);
+  const startOf = i => clips.slice(0, i).reduce((s, c) => s + len(c), 0);
+  let end = 0, index = clips.findIndex(c => (end += len(c)) > t);
   if (index < 0) index = clips.length - 1;
   const selected = clips[sel];
 
-  // Autosave the project
-  useEffect(() => {
-    try { localStorage.setItem('cutroom', JSON.stringify({ clips, captions, music })); } catch {}
-  }, [clips, captions, music]);
+  const save = () => { try { localStorage.setItem('cutroom', JSON.stringify(p)); return true; } catch { return false; } };
+  useEffect(() => { save(); }, [p]);
 
-  // Undo history for clips, captions and music
-  const latest = useRef();
-  latest.current = { clips, captions, music };
-  const past = useRef([]);
-  const snapshot = () => { past.current = [...past.current.slice(-49), latest.current]; };
-  function undo() {
-    const last = past.current.pop();
-    if (!last) return;
-    setPlaying(false); setClips(last.clips); setCaptions(last.captions); setMusic(last.music);
-    setSel(s => Math.max(0, Math.min(s, last.clips.length - 1)));
-  }
-  function newProject() {
-    snapshot(); setPlaying(false); setClips([]); setCaptions([]); setMusic(null); setSel(0); setTime(0);
-  }
+  // Every change goes through here, so it can be undone
+  const change = (patch, record = true) => {
+    if (record) past.current = [...past.current.slice(-49), p];
+    setPlaying(false); setP(old => ({ ...old, ...patch }));
+  };
+  const setClips = (next, select = sel) => {
+    change({ clips: next }); setCapSel(null);
+    setSel(Math.max(0, Math.min(select, next.length - 1)));
+  };
+  const update = (patch, record) => selected && change({ clips: clips.map((c, i) => i === sel ? { ...c, ...patch } : c) }, record);
+  const snapshot = () => { past.current = [...past.current.slice(-49), p]; };
+  const undo = () => { const last = past.current.pop(); if (last) { setPlaying(false); setP(last); setSel(0); setCapSel(null); } };
 
   useEffect(() => {
     if (!playing) return;
@@ -71,73 +79,68 @@ export default function App() {
     if (!playing && t >= total) setTime(0);
     setPlaying(!playing);
   };
-  // Any edit stops playback first
-  const edit = (next, select = sel) => {
-    snapshot(); setPlaying(false); setClips(next);
-    setSel(Math.max(0, Math.min(select, next.length - 1)));
-  };
+  const pick = i => { if (clips[i]) { setPlaying(false); setSel(i); setCapSel(null); setTime(startOf(i)); } };
 
-  async function addMedia() {
-    const added = [];
-    for (const f of await window.api.open('media')) {
+  async function importMedia() {
+    const media = [], items = [];
+    let song = music;
+    for (const f of await window.api.open('all')) {
+      if (f.audio) { song = f; items.push(f); continue; }
       const max = f.image ? Infinity : await duration(f.url);
-      if (max) added.push({ ...f, start: 0, max, length: f.image ? 3 : max });
-      else setStatus(`Can’t read ${f.name}. Try an MP4 file.`);
+      if (!max) { setStatus(`Can’t read ${f.name}`); continue; }
+      const clip = { ...f, ...DEFAULTS, start: 0, max, length: f.image ? 3 : max };
+      media.push(clip); items.push(clip);
     }
-    if (!added.length) return;
-    snapshot(); setPlaying(false); setClips(old => [...old, ...added]);
+    if (items.length) change({ clips: [...clips, ...media], library: [...library, ...items], music: song });
   }
-  async function addMusic() {
-    const [f] = await window.api.open('music');
-    if (f) { snapshot(); setPlaying(false); setMusic(f); }
-  }
-  function addCaption() {
-    if (!text.trim() || !clips.length) return;
-    snapshot();
-    setCaptions([...captions, { id: crypto.randomUUID(), text: text.trim(), from: t, to: Math.min(t + 2, total) }]);
-    setText('');
-  }
-  function setLength(value) {
-    if (!selected) return;
-    const length = Math.min(selected.max - selected.start, Math.max(0.2, value || selected.length));
-    if (Math.abs(length - selected.length) < 0.05) return;
-    edit(clips.map((c, i) => i === sel ? { ...c, length } : c));
-  }
-  // Trim the beginning, keeping the same end point
-  function setStart(value) {
-    if (!selected || selected.image || !Number.isFinite(value)) return;
-    const start = Math.min(selected.max - 0.2, Math.max(0, value));
-    if (Math.abs(start - selected.start) < 0.05) return;
-    const length = Math.min(selected.max - start, Math.max(0.2, selected.start + selected.length - start));
-    edit(clips.map((c, i) => i === sel ? { ...c, start, length } : c));
-  }
+  const use = f => f.audio ? change({ music: f }) : setClips([...clips, { ...f }], clips.length);
+
   function split() {
-    const c = clips[index], cut = t - startOf(index);
-    if (!c || cut < 0.2 || c.length - cut < 0.2) return;
+    const c = clips[index];
+    if (!c) return;
+    const cut = (t - startOf(index)) * (c.speed ?? 1);
+    if (cut < 0.2 || c.length - cut < 0.2) return;
     const second = { ...c, start: c.image ? 0 : c.start + cut, length: c.length - cut };
-    edit(clips.toSpliced(index, 1, { ...c, length: cut }, second), index + 1);
+    setClips(clips.toSpliced(index, 1, { ...c, length: cut }, second), index + 1);
   }
+  // Trim removes the part of the clip before the playhead
+  function trim() {
+    const c = clips[index];
+    if (!c) return;
+    const cut = (t - startOf(index)) * (c.speed ?? 1);
+    if (cut < 0.1 || c.length - cut < 0.2) return;
+    setTime(startOf(index));
+    setClips(clips.toSpliced(index, 1, { ...c, start: c.image ? 0 : c.start + cut, length: c.length - cut }), index);
+  }
+  function remove() {
+    if (capSel) { change({ captions: captions.filter(k => k.id !== capSel) }); setCapSel(null); }
+    else if (selected) setClips(clips.toSpliced(sel, 1));
+  }
+  const cut = () => { if (selected) { clipboard.current = selected; setClips(clips.toSpliced(sel, 1)); } };
+  const paste = () => clipboard.current && setClips(clips.toSpliced(sel + 1, 0, { ...clipboard.current }), sel + 1);
   function move(d) {
     const j = sel + d;
-    if (j < 0 || j >= clips.length) return;
+    if (!clips[j] || !selected) return;
     const next = [...clips];
     [next[sel], next[j]] = [next[j], next[sel]];
-    edit(next, j);
+    setClips(next, j);
   }
+  function addText() {
+    if (!clips.length) return setStatus('Add a clip first');
+    change({ captions: [...captions, { id: crypto.randomUUID(), text: text.trim() || 'Title', from: t, to: Math.min(t + 2, total) }] });
+    setText('');
+  }
+  const newProject = () => { change({ clips: [], captions: [], music: null, library: [] }); setSel(0); setTime(0); };
+
   async function exportVideo() {
-    if (!clips.length) return setStatus('Add a clip before exporting.');
+    if (!clips.length) return setStatus('Add a clip before exporting');
     const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 });
-    const caps = captions.map(k => {
-      drawCaption(canvas, k.text);
-      return { from: k.from, to: k.to, png: canvas.toDataURL() };
-    });
+    const caps = captions.map(k => { drawCaption(canvas, k.text); return { from: k.from, to: k.to, png: canvas.toDataURL() }; });
     setPlaying(false); setBusy(true); setStatus('Exporting…');
     try {
       const out = await window.api.export({ clips, captions: caps, music });
-      setStatus(out ? `Saved to ${out}` : 'Export cancelled.');
-    } catch (e) {
-      setStatus('Export failed. ' + e.message);
-    }
+      setStatus(out ? `Saved to ${out}` : 'Export cancelled');
+    } catch (e) { setStatus('Export failed. ' + e.message); }
     setBusy(false);
   }
 
@@ -145,11 +148,13 @@ export default function App() {
     const onKey = e => {
       if (e.target.matches('input:not([type=range])')) return;
       const key = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && key === 'z') undo();
-      else if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey && key === 'z') undo();
+      else if (e.ctrlKey && key === 'x') cut();
+      else if (e.ctrlKey && key === 'v') paste();
+      else if (e.ctrlKey || e.altKey) return;
       else if (key === ' ') togglePlay();
       else if (key === 's') split();
-      else if (key === 'delete' && selected) edit(clips.toSpliced(sel, 1));
+      else if (key === 'delete') remove();
       else return;
       e.preventDefault();
     };
@@ -157,56 +162,77 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const at = s => `${total ? s / total * 100 : 0}%`;
   return (
-    <>
-      <header><b>Cutroom</b><span>{status}</span><button id="export" disabled={busy} onClick={exportVideo}>Export MP4</button></header>
-      <aside>
-        <button onClick={addMedia}>Add videos or pictures</button>
-        <button onClick={addMusic}>Add music</button>
-        <span>{music?.name ?? 'No music'}</span>
-        <label htmlFor="cap">Caption at playhead</label>
-        <input id="cap" value={text} onChange={e => setText(e.target.value)} placeholder="Type a caption" />
-        <button onClick={addCaption}>Add 2-second caption</button>
-        {captions.map(k => (
-          <button key={k.id} onClick={() => { snapshot(); setCaptions(captions.filter(x => x !== k)); }}>
-            Remove “{k.text}” at {k.from.toFixed(1)} s
-          </button>
-        ))}
+    <div id="app" style={{ gridTemplateColumns: `${panels.library ? '200px' : '0'} 1fr ${panels.properties ? '190px' : '0'}` }}>
+      <header>
+        <b>Video Editor</b>
+        <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
+        <Menu name="Edit" items={[['Undo  Ctrl+Z', undo], ['Cut  Ctrl+X', cut], ['Paste  Ctrl+V', paste], ['Move clip left', () => move(-1)], ['Move clip right', () => move(1)]]} />
+        <Menu name="View" items={['library', 'properties'].map(n => [`Toggle ${n}`, () => setPanels({ ...panels, [n]: !panels[n] })])} />
+        <span>{status}</span>
+        <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}>Save</button>
+        <button className="primary" disabled={busy} onClick={exportVideo}>Export</button>
+      </header>
+      <aside className="library" hidden={!panels.library}>
+        <h3>Media Library</h3>
+        <div className="grid">{library.map((f, i) => (
+          <button key={i} className="item" title={f.name} onClick={() => use(f)}><Thumb f={f} /><small>{f.name}</small></button>
+        ))}</div>
+        <button onClick={importMedia}>+ Import media</button>
       </aside>
       <main>
+        <h3>Preview</h3>
         <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing}
           caption={captions.filter(k => t >= k.from && t < k.to).map(k => k.text).join(' ')} />
-        <div><button onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button> {t.toFixed(1)} / {total.toFixed(1)} s</div>
+        <div className="controls">
+          <button onClick={() => pick(index - 1)}>Previous</button>
+          <button className="primary" onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
+          <button onClick={() => pick(index + 1)}>Next</button>
+          <span>{clock(t)} / {clock(total)}</span>
+        </div>
       </main>
-      <aside>
-        <span>{selected?.name ?? 'No clip selected'}</span>
-        <label htmlFor="start">Start at (seconds)</label>
-        <input id="start" type="number" min="0" step="0.1" disabled={!selected || selected.image}
-          key={`start-${sel}-${selected?.start}`} defaultValue={selected?.start.toFixed(1)}
-          onBlur={e => setStart(e.target.valueAsNumber)} onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
-        <label htmlFor="len">Length (seconds)</label>
-        <input id="len" type="number" min="0.2" step="0.1" key={`${sel}-${selected?.length}`}
-          defaultValue={selected?.length.toFixed(1)} onBlur={e => setLength(+e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
-        <button onClick={split}>Split at playhead (S)</button>
-        <button onClick={() => selected && edit(clips.toSpliced(sel + 1, 0, { ...selected }))}>Duplicate</button>
-        <button onClick={() => move(-1)}>Move left</button>
-        <button onClick={() => move(1)}>Move right</button>
-        <button onClick={() => selected && edit(clips.toSpliced(sel, 1))}>Delete (Del)</button>
-        <button onClick={undo}>Undo (Ctrl+Z)</button>
-        <button onClick={newProject}>New project</button>
+      <aside className="props" hidden={!panels.properties}>
+        <h3>Properties</h3>
+        {PROPS.map(([key, label, min, max, step]) => (
+          <label key={key}>{label} <small>{selected?.[key] ?? DEFAULTS[key]}</small>
+            <input type="range" min={min} max={max} step={step} disabled={!selected} value={selected?.[key] ?? DEFAULTS[key]}
+              onPointerDown={snapshot} onChange={e => update({ [key]: +e.target.value }, false)} />
+          </label>
+        ))}
       </aside>
       <footer>
-        <input id="seek" type="range" aria-label="Playhead" min="0" max={total} step="0.05" value={t}
-          onChange={e => { setPlaying(false); setTime(+e.target.value); }} />
-        <div id="track">
-          {clips.map((c, i) => (
-            <button key={i} className={'clip' + (i === sel ? ' on' : '')} title={c.name}
-              style={{ width: Math.max(40, c.length * 40) }}
-              onClick={() => { setPlaying(false); setSel(i); setTime(startOf(i)); }}>{c.name}</button>
-          ))}
+        <div className="tools">
+          <b>Timeline</b>
+          <button onClick={cut}>Cut</button><button onClick={split}>Split</button><button onClick={trim}>Trim</button>
+          <button onClick={remove}>Delete</button>
+          <input value={text} onChange={e => setText(e.target.value)} placeholder="Text to add" aria-label="Text to add" />
+          <button onClick={addText}>Add text</button>
+          <button className={selected?.fade ? 'primary' : ''} onClick={() => update({ fade: !selected.fade })}>Transitions: fade</button>
+          <select aria-label="Filters" value={selected?.filter ?? 'none'} onChange={e => update({ filter: e.target.value })}>
+            <option value="none">Filters: none</option><option value="gray">Black and white</option><option value="sepia">Sepia</option>
+          </select>
+        </div>
+        <div className="tracks" onClick={e => {
+          const box = e.currentTarget.querySelector('.lane').getBoundingClientRect();
+          setPlaying(false); setTime(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * total);
+        }}>
+          <span>Text</span>
+          <div className="lane">{captions.map(k => (
+            <button key={k.id} className={'text' + (capSel === k.id ? ' on' : '')} style={{ left: at(k.from), width: at(k.to - k.from) }}
+              onClick={() => setCapSel(k.id)}>{k.text}</button>
+          ))}</div>
+          <span>Video</span>
+          <div className="lane">{clips.map((c, i) => (
+            <button key={i} className={'video' + (i === sel && !capSel ? ' on' : '')} style={{ left: at(startOf(i)), width: at(len(c)) }}
+              onClick={() => { setSel(i); setCapSel(null); }}>{c.name}</button>
+          ))}</div>
+          <span>Audio</span>
+          <div className="lane">{music && <button className="music" style={{ left: 0, width: '100%' }} title="Click to remove"
+            onClick={() => change({ music: null })}>{music.name}</button>}</div>
+          <div className="head" style={{ left: `calc(56px + (100% - 56px) * ${total ? t / total : 0})` }} />
         </div>
       </footer>
-    </>
+    </div>
   );
 }
