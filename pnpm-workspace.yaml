@@ -1,0 +1,10 @@
+nodeLinker: hoisted
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+  - ffmpeg-static
+allowBuilds:
+  electron: true
+  electron-winstaller: false
+  esbuild: true
+  ffmpeg-static: true

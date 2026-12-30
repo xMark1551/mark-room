@@ -1,0 +1,71 @@
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { execFile } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { pathToFileURL } = require('url');
+const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
+
+const TYPES = { media: ['mp4','mov','webm','mkv','png','jpg','jpeg','webp'], music: ['mp3','wav','m4a','aac','ogg'] };
+
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ width: 1200, height: 800, autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win.loadFile(path.join(__dirname, 'ui', 'index.html'));
+});
+app.on('window-all-closed', () => app.quit());
+
+ipcMain.handle('open', async (_, kind) => {
+  const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'],
+    filters: [{ name: kind, extensions: TYPES[kind] }] });
+  return r.filePaths.map(p => ({ path: p, url: pathToFileURL(p).href, name: path.basename(p),
+    image: /\.(png|jpe?g|webp)$/i.test(p) }));
+});
+
+const run = args => new Promise((ok, fail) =>
+  execFile(ffmpeg, ['-y', ...args], { maxBuffer: 1 << 26 }, (e, _, err) => e ? fail(new Error(err.slice(-600))) : ok()));
+const hasAudio = file => new Promise(ok =>
+  execFile(ffmpeg, ['-i', file], (_, __, err) => ok(/Audio:/.test(err))));
+
+ipcMain.handle('export', async (_, { clips, captions, music }) => {
+  const save = await dialog.showSaveDialog({ defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
+  if (save.canceled) return null;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-'));
+  try {
+    // 1. Make every clip the same size, frame rate and audio format
+    const vf = 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p';
+    const parts = [];
+    for (const [i, c] of clips.entries()) {
+      const out = path.join(tmp, `part${i}.mp4`);
+      const input = c.image ? ['-loop', '1', '-i', c.path] : ['-ss', String(c.start), '-i', c.path];
+      const sound = !c.image && await hasAudio(c.path);
+      await run([...input, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
+        '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a', '-vf', vf, '-af', 'apad',
+        '-t', String(c.length), '-c:v', 'libx264', '-c:a', 'aac', '-ar', '48000', '-ac', '2', out]);
+      parts.push(`file 'part${i}.mp4'`);
+    }
+    const list = path.join(tmp, 'list.txt'), joined = path.join(tmp, 'joined.mp4');
+    fs.writeFileSync(list, parts.join('\n'));
+    await run(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
+
+    // 2. Lay captions and music on top
+    const args = ['-i', joined], filters = [];
+    let v = '0:v', a = '0:a';
+    captions.forEach((c, i) => {
+      const png = path.join(tmp, `cap${i}.png`);
+      fs.writeFileSync(png, Buffer.from(c.png.split(',')[1], 'base64'));
+      args.push('-i', png);
+      filters.push(`[${v}][${i + 1}:v]overlay=enable='between(t,${c.from},${c.to})'[v${i}]`);
+      v = `v${i}`;
+    });
+    if (music) {
+      args.push('-stream_loop', '-1', '-i', music.path);
+      filters.push(`[${captions.length + 1}:a]volume=0.25[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]`);
+      a = 'a';
+    }
+    if (filters.length) args.push('-filter_complex', filters.join(';'));
+    await run([...args, '-map', v === '0:v' ? v : `[${v}]`, '-map', a === '0:a' ? a : `[${a}]`,
+      '-c:v', 'libx264', '-c:a', 'aac', '-movflags', '+faststart', save.filePath]);
+    return save.filePath;
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
