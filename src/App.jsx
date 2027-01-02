@@ -439,7 +439,7 @@ export default function App() {
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
-      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} />
+      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} />
       <section className="left">
         {(tab === 'Media' || tab === 'Audio') ? <>
           <h3>{tab === 'Audio' ? 'Audio' : 'Local Media'}</h3>

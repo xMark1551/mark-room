@@ -88,3 +88,5 @@ body { font-size: 14px; font-weight: 500; }
 .board article { display: flex; flex-direction: column; gap: 6px; } .board article > div { background: var(--raised); border-radius: 8px; padding: 10px; overflow: auto; }
 .create .past { justify-content: flex-start; overflow: hidden; white-space: nowrap; }
 #app.creating > .left, #app.creating > main, #app.creating > .right, #app.creating > footer { display: none; }
+.uploads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .uploads small { color: var(--dim); }
+.upload { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
