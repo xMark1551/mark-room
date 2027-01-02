@@ -41,7 +41,7 @@ export default function Assistant({ script, setScript }) {
       {ai && <details>
         <summary>AI: {ai.provider} · {ai.provider !== 'ollama' && !ai.hasKey[ai.provider] ? 'no key' : 'set'}</summary>
         <select aria-label="Provider" value={ai.provider} onChange={e => setAi({ ...ai, provider: e.target.value })}>
-          <option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="ollama">Ollama (local)</option>
+          <option value="claude">Claude</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="ollama">Ollama (local)</option>
         </select>
         <input aria-label="Model" placeholder="Model name" value={ai.models[ai.provider]} onChange={e => setAi({ ...ai, models: { ...ai.models, [ai.provider]: e.target.value } })} />
         {ai.provider !== 'ollama' && <input type="password" aria-label="API key" value={key} onChange={e => setKey(e.target.value)} placeholder={ai.hasKey[ai.provider] ? 'Key saved' : 'API key'} />}
