@@ -31,6 +31,9 @@ export default function App() {
   const { clips, captions, audio, muted, library, folders = [] } = p;
   const [newFolder, setNewFolder] = useState('');
   const [renaming, setRenaming] = useState(null);
+  const [opened, setOpened] = useState(null);
+  const [chosen, setChosen] = useState([]); // highlighted library paths
+  const [box, setBox] = useState(null);
   const [track, setTrack] = useState('sfx');
   const [sel, setSel] = useState(0);
   const [capSel, setCapSel] = useState(null);
@@ -477,7 +480,9 @@ export default function App() {
   const icon = (Icon, label, action, cls = '') => <button className={'icon ' + cls} title={label} aria-label={label} onClick={action}><Icon size={17} /></button>;
   const media = library.map(f => f).filter(f => (tab === 'Audio' ? f.audio : true) && f.name.toLowerCase().includes(query.toLowerCase()));
   const card = (f, i) => (
-    <div key={i} className="media" draggable onDragStart={e => e.dataTransfer.setData('text/media', f.path)}>
+    <div key={i} data-path={f.path} className={chosen.includes(f.path) ? 'media chosen' : 'media'} draggable
+      onDragStart={e => e.dataTransfer.setData('text/media', JSON.stringify(chosen.includes(f.path) ? chosen : [f.path]))}
+      onClickCapture={e => { if (e.ctrlKey || e.metaKey || e.shiftKey) { e.stopPropagation(); toggle(f.path); } else setChosen([]); }}>
       <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(f.max).slice(3)}</em>}<small>{f.name}</small></button>
       <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
       <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
@@ -496,12 +501,41 @@ export default function App() {
     change({ folders: folderNames.map(n => n === from ? to : n).filter(Boolean),
       library: library.map(f => f.folder === from ? { ...f, folder: to || undefined } : f) });
   }
-  const dragged = e => library.find(f => f.path === e.dataTransfer.getData('text/media'));
+  const dragged = e => {
+    try { const paths = JSON.parse(e.dataTransfer.getData('text/media')); return library.filter(f => paths.includes(f.path)); } catch { return []; }
+  };
   function moveTo(e, folder) {
-    const item = dragged(e);
-    if (!item) return; // files from your computer are handled by the window
-    e.preventDefault(); e.stopPropagation();
-    if (item.folder !== folder) change({ folders: folderNames, library: library.map(f => f.path === item.path ? { ...f, folder } : f) });
+    const paths = dragged(e).map(f => f.path);
+    if (!paths.length) return; // files from your computer are handled by the window
+    e.preventDefault(); e.stopPropagation(); setChosen([]);
+    if (library.some(f => paths.includes(f.path) && f.folder !== folder))
+      change({ folders: folderNames, library: library.map(f => paths.includes(f.path) ? { ...f, folder } : f) });
+  }
+  const toggle = path => setChosen(c => c.includes(path) ? c.filter(x => x !== path) : [...c, path]);
+  // Drag a box over empty space to highlight several clips
+  function select(e) {
+    if (e.button !== 0 || e.target.closest('button, input, select, label, .media, .dir')) return;
+    e.preventDefault();
+    const panel = e.currentTarget, x = e.clientX, y = e.clientY;
+    setChosen([]);
+    const move = m => {
+      const r = { left: Math.min(x, m.clientX), top: Math.min(y, m.clientY), width: Math.abs(m.clientX - x), height: Math.abs(m.clientY - y) };
+      setBox(r);
+      setChosen([...panel.querySelectorAll('.media')].filter(el => {
+        const b = el.getBoundingClientRect();
+        return b.right > r.left && b.left < r.left + r.width && b.bottom > r.top && b.top < r.top + r.height;
+      }).map(el => el.dataset.path));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', () => { window.removeEventListener('pointermove', move); setBox(null); }, { once: true });
+  }
+  // Put several library items on the timeline in one step
+  function addMany(items) {
+    const visual = items.filter(f => !f.audio).map(f => ({ ...DEFAULTS, start: 0, length: 3, max: f.image ? Infinity : f.max, ...f }));
+    const sounds = items.filter(f => f.audio).map(f => ({ path: f.path, url: f.url, name: f.name, max: f.max, length: f.max, id: crypto.randomUUID(),
+      track, at: t, start: 0, volume: 1, fadeIn: 0, fadeOut: 0 }));
+    change({ clips: [...clips, ...visual], audio: [...audio, ...sounds] });
+    setChosen([]);
   }
   const RAIL = [['Create', Wand2], ['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Clapperboard], ['Assistant', Bot], ['Pipeline', ListChecks]];
 
@@ -524,7 +558,8 @@ export default function App() {
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
       <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={generateVideo} />
-      <section className="left" onDrop={e => moveTo(e, undefined)}>
+      <section className="left" onPointerDown={select} onDrop={e => moveTo(e, opened ?? undefined)}>
+        {box && <div className="marquee" style={box} />}
         {(tab === 'Media' || tab === 'Audio') ? <>
           <h3>{tab === 'Audio' ? 'Audio' : 'Local Media'}</h3>
           <button className="drop" onClick={() => importMedia()}><Upload size={28} />Drag &amp; drop files here<small>or click to browse</small></button>
@@ -534,26 +569,37 @@ export default function App() {
             <input aria-label="New folder name" placeholder="New folder name" value={newFolder} onChange={e => setNewFolder(e.target.value)} onKeyDown={e => e.key === 'Enter' && addFolder()} />
             <button onClick={addFolder}>+ Folder</button>
           </div>
-          {[...folderNames].reverse().map(folder => {
-            const inside = media.filter(f => f.folder === folder);
-            if (query && !inside.length) return null;
-            return (
-              <details key={folder} className="folder" open={query ? true : undefined} onDrop={e => moveTo(e, folder)}>
-                <summary>
-                  {renaming === folder
-                    ? <input autoFocus aria-label="Folder name" defaultValue={folder} onClick={e => e.preventDefault()}
-                        onBlur={e => editFolder(folder, e.target.value.trim() || folder)}
-                        onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === ' ') e.stopPropagation(); }} />
-                    : <span>📁 {folder} ({inside.length})</span>}
-                  <button title="Rename folder" onClick={e => { e.preventDefault(); setRenaming(folder); }}>✎</button>
-                  <button title="Delete folder, keep its files" onClick={e => { e.preventDefault(); editFolder(folder, ''); }}>✕</button>
-                </summary>
-                <div className="grid">{inside.map(card)}</div>
-                {!inside.length && <small>Drag clips here</small>}
-              </details>
-            );
-          })}
-          <div className="grid">{media.filter(f => !f.folder).map(card)}</div>
+          {chosen.length > 1 && <small>{chosen.length} highlighted. Drag any of them.</small>}
+          {folderNames.includes(opened) && !query ? <>
+            <div className="dir-head">
+              <button onClick={() => setOpened(null)} onDrop={e => moveTo(e, undefined)} title="Back (drop clips here to take them out)">← Back</button>
+              {renaming === opened
+                ? <input autoFocus aria-label="Folder name" defaultValue={opened}
+                    onBlur={e => { const to = e.target.value.trim() || opened; editFolder(opened, to); if (!folderNames.includes(to)) setOpened(to); }}
+                    onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }} />
+                : <b>📂 {opened}</b>}
+              <button title="Rename folder" onClick={() => setRenaming(opened)}>✎</button>
+              <button title="Delete folder, keep its files" onClick={() => { editFolder(opened, ''); setOpened(null); }}>✕</button>
+            </div>
+            <div className="grid">{media.filter(f => f.folder === opened).map(card)}</div>
+            {!media.some(f => f.folder === opened) && <small>Empty. Go back and drag clips onto this folder.</small>}
+          </> : <div className="grid">
+            {!query && [...folderNames].reverse().map(folder => {
+              const inside = media.filter(f => f.folder === folder);
+              return (
+                <button key={folder} className="dir" title={`Open ${folder}`} onClick={() => setOpened(folder)}
+                  onDragOver={e => e.currentTarget.classList.add('over')} onDragLeave={e => e.currentTarget.classList.remove('over')}
+                  onDrop={e => { e.currentTarget.classList.remove('over'); moveTo(e, folder); }}>
+                  <span className="pocket">
+                    <span className="peek">{inside.slice(0, 3).map(f => <span key={f.path}><Thumb f={f} /></span>)}</span>
+                    <span className="flap">{inside.length}</span>
+                  </span>
+                  <small>{folder}</small>
+                </button>
+              );
+            })}
+            {(query ? media : media.filter(f => !f.folder)).map(card)}
+          </div>}
         </> : <h3>{tab}</h3>}
         {tab === 'Text' && <>
           <textarea rows="3" aria-label="Text to add" placeholder="Type your text" value={text} onChange={e => setText(e.target.value)} />
@@ -631,7 +677,7 @@ export default function App() {
           {slider('brightness', 'Brightness', -0.5, 0.5, 0.05, 0)}{slider('contrast', 'Contrast', 0.5, 1.5, 0.05, 1)}{slider('saturation', 'Saturation', 0, 2, 0.05, 1)}
         </>}
       </section>
-      <footer onDrop={e => { const item = dragged(e); if (item) { e.preventDefault(); e.stopPropagation(); use(item); } }}>
+      <footer onDrop={e => { const items = dragged(e); if (items.length) { e.preventDefault(); e.stopPropagation(); addMany(items); } }}>
         <div className="tools">
           {icon(Undo2, 'Undo', undo)}{icon(Redo2, 'Redo', redo)}
           {icon(Scissors, 'Split at playhead (S)', split)}
