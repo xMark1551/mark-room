@@ -41,14 +41,17 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       const media = await window.api.dropped(all.filter(f => !isText(f) && !isZip(f)));
       const docs = await Promise.all(all.filter(f => isText(f) && f.size <= 50000).map(async f => ({ name: f.name, text: await f.text() })));
       let skipped = all.filter(f => !isZip(f)).length - media.length - docs.length;
+      // A ZIP is listed as one item; its files still go to the AI
+      const zips = [], unpacked = [];
       for (const zip of all.filter(isZip)) {
         const found = await window.api.unzip(zip);
-        media.push(...found.media); docs.push(...found.docs); skipped += found.skipped;
+        unpacked.push(...found.media); skipped += found.skipped;
+        zips.push({ name: zip.name, items: [...found.media.map(f => ({ name: f.name, audio: f.audio })), ...found.docs] });
       }
-      if (media.length) await onImport(media);
-      const added = [...media.map(f => ({ name: f.name, audio: f.audio })), ...docs];
+      if (media.length + unpacked.length) await onImport([...media, ...unpacked]);
+      const added = [...media.map(f => ({ name: f.name, audio: f.audio })), ...docs, ...zips];
       setFiles(old => [...old.filter(o => !added.some(a => a.name === o.name)), ...added]);
-      setStatus(`${added.length} files added.${skipped ? ` ${skipped} skipped: unsupported type or too large.` : ''}`);
+      setStatus(`Added ${added.map(a => a.name).join(', ') || 'nothing'}.${skipped ? ` ${skipped} skipped: unsupported type or too large.` : ''}`);
     } catch (e) { setStatus(e.message); }
   }
 
@@ -63,7 +66,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       ...active.map(s => `<skill name="${s.name}">\n${s.text}\n</skill>`),
       `Create a video plan. Aspect ratio ${ratio}, about ${seconds} seconds.`,
       'Call set_script with the title, characters and scenes (duration, narration, dialogue, visual, camera, animation, sfx, music, prompt), framed for that aspect ratio. Then call captions_from_script. Finish with a two-sentence summary.',
-      ...files.map(f => f.text !== undefined ? `<reference file="${f.name}">\n${f.text}\n</reference>`
+      ...files.flatMap(f => f.items ?? [f]).map(f => f.text !== undefined ? `<reference file="${f.name}">\n${f.text}\n</reference>`
         : `The user uploaded "${f.name}" to the library. ${f.audio ? 'You cannot hear it; judge by its name and use add_sound if it fits.' : 'Look at it with view_media before planning, then use add_clip if it fits.'}`),
       `Request: ${prompt}`
     ].join('\n\n');
