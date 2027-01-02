@@ -69,7 +69,7 @@ function start() {
   }).listen(0, '127.0.0.1', () => { fs.writeFileSync(LINK, JSON.stringify({ port: server.address().port, token }), { mode: 0o600 }); ready(); });
   });
 }
-module.exports = { start };
+module.exports = { start, signIn, runInApp, tools: TOOLS };
 function stop() {
   server?.close(); server = null; client = ''; lastSeen = 0; count = 0;
   fs.rmSync(LINK, { force: true });
@@ -77,18 +77,14 @@ function stop() {
 const status = () => ({ on: !!server, client, lastSeen, count, script: path.join(__dirname, 'mcp.js') });
 ipcMain.handle('agent:status', status);
 ipcMain.handle('agent:toggle', (_, on) => { stop(); if (on) start(); return status(); });
-// Opens the official Claude Code in its own window. It handles sign-in itself, in the browser.
-ipcMain.handle('agent:open', async () => {
-  if (process.platform !== 'win32') throw new Error('This button works on Windows only. Run "claude" in a terminal.');
-  await start();
-  const file = path.join(app.getPath('userData'), 'open-claude.cmd');
-  const bridge = path.join(__dirname, 'mcp.js').replace(/%/g, '%%');
-  fs.writeFileSync(file, ['@echo off', 'chcp 65001 >nul',
-    'where claude >nul 2>nul || (echo Claude Code is not installed yet. & pause & exit /b)',
-    `call claude mcp add --scope user markroom -- node "${bridge}" >nul 2>nul`,
-    'call claude auth login', 'pause'].join('\r\n'));
+// Opens the official command-line sign-in in its own window; it handles the browser login itself
+async function signIn(cmd) {
+  if (!['claude', 'codex'].includes(cmd)) throw new Error('Unknown provider');
+  if (process.platform !== 'win32') throw new Error(`Run "${cmd}" in a terminal and sign in.`);
+  const file = path.join(app.getPath('userData'), `sign-in-${cmd}.cmd`);
+  fs.writeFileSync(file, ['@echo off', `where ${cmd} >nul 2>nul || (echo ${cmd} is not installed yet. & pause & exit /b)`,
+    cmd === 'claude' ? 'call claude auth login' : 'call codex login', 'pause'].join('\r\n'));
   const error = await shell.openPath(file);
   if (error) throw new Error(error);
-  return status();
-});
+}
 app.on('will-quit', stop);

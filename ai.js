@@ -69,3 +69,5 @@ ipcMain.handle('ai:script', async (_, request) => {
   if (!Array.isArray(script.scenes) || !script.scenes.length) throw new Error('The AI returned no scenes. Try again.');
   return script;
 });
+
+module.exports = { key: provider => { const saved = read().keys[provider]; return saved && safeStorage.decryptString(Buffer.from(saved, 'base64')); } };
