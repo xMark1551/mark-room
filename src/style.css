@@ -187,3 +187,24 @@ nav button, nav button:not(.on) { padding: 12px 0; border-radius: 14px; flex-shr
 .foot summary { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: #3a3a3e; border: 0; }
 .foot details > div { left: auto; right: 0; top: auto; bottom: 100%; border-radius: 14px; overflow: hidden; } .foot details > div button { border: 0; border-radius: 0; }
 #app.creating > .projects[hidden] { display: none; }
+
+/* Timeline */
+.tracks .name { background: none; border: 0; border-radius: 0; font-size: 13px; gap: 10px; } .tracks .name i { margin-left: auto; color: var(--dim); display: flex; }
+.lane.tall { height: 48px; } .lane .video { display: flex; align-items: center; gap: 10px; padding: 0 10px 0 8px; border: 1px solid #ffffff55; border-radius: 8px; font-weight: 700; }
+.lane .video:nth-child(4n+1) { background: linear-gradient(90deg, #3b2bb8, #6d3bef); } .lane .video:nth-child(4n+2) { background: linear-gradient(90deg, #1e40d8, #3b6cf6); }
+.lane .video:nth-child(4n+3) { background: linear-gradient(90deg, #5b21b6, #8b35e8); } .lane .video:nth-child(4n) { background: linear-gradient(90deg, #b8404f, #ee7d45); }
+.frame { height: 100%; aspect-ratio: 16 / 10; flex-shrink: 0; pointer-events: none; } .frame img, .frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.label { overflow: hidden; text-overflow: ellipsis; }
+.lane.sound { height: 26px; --wave: #ff7a45; --bed: #ff7a4522; } .lane.original { --wave: #4cc3ff; --bed: #4cc3ff22; } .lane.voice { --wave: #8b7bff; --bed: #8b7bff22; } .lane.music { --wave: #2fd39a; --bed: #2fd39a22; }
+.lane.sound .music { background: var(--bed); border: 0; border-radius: 4px; padding: 0; } .lane.off { opacity: .35; }
+.wave { width: 100%; height: 100%; pointer-events: none; } .wave path { stroke: var(--wave); stroke-width: .6; }
+.head::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid #fff; }
+
+/* Side menu: the icon moves on hover, with no box or border */
+nav button, nav button:not(.on), nav button:hover, nav button.on { border-color: transparent !important; }
+nav button:not(.on):hover { background: none; filter: none; color: #fff; }
+nav button svg { transition: scale .18s, translate .18s; }
+nav button:hover svg { animation: hop .45s ease; scale: 1.25; } nav button:active svg { scale: .95; }
+@keyframes hop { 30% { translate: 0 -5px; rotate: -10deg; } 60% { translate: 0 1px; rotate: 7deg; } }
+@media (prefers-reduced-motion: reduce) { nav button:hover svg { animation: none; } }
+.tracks { grid-template-columns: 126px 1fr; } .tracks .name svg { flex-shrink: 0; } .lane { background: #1d1d20; } .track-hint { left: 132px; }

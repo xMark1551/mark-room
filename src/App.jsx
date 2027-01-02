@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText, Wand2, ListChecks, Bot, FolderOpen, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize, Scissors, Copy, Trash2, Plus, Minus, FlipHorizontal, Clapperboard } from 'lucide-react';
+import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText, Wand2, ListChecks, Bot, FolderOpen, Mic, AudioLines, Eye, EyeOff, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize, Scissors, Copy, Trash2, Plus, Minus, FlipHorizontal, Clapperboard } from 'lucide-react';
 import { svgToPng } from './media.js';
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
+import Wave from './Wave.jsx';
 import Projects from './Projects.jsx';
 import Create, { RATIOS } from './Create.jsx';
 import Studio from './Studio.jsx';
@@ -732,7 +733,7 @@ export default function App() {
           setPlaying(false); setTime(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * total);
         }}>
           <span />
-          <div className="lane ruler">{[0, 1, 2, 3, 4, 5].map(i => <span key={i} style={{ left: `${i * 18}%` }}>{clock(total * i * 0.18)}</span>)}</div>
+          <div className="lane ruler">{[0, 1, 2, 3, 4, 5].map(i => <span key={i} style={{ left: `${i * 18}%` }}>{clock(total * i * 0.18).replace(/^00:0?/, '')}</span>)}</div>
           <span className="name"><Type size={15} /> Text</span>
           <div className="lane">{captions.map(k => (
             <button key={k.id} className={'text' + (capSel === k.id ? ' on' : '')} style={{ left: at(k.from), width: at(k.to - k.from) }}
@@ -740,22 +741,23 @@ export default function App() {
               onDoubleClick={() => { setRight('Video'); setTimeout(() => document.getElementById('text-content')?.focus()); }}>
               {handle(dragText(k.id, 'from'))}{k.text}{handle(dragText(k.id, 'to'))}</button>
           ))}</div>
-          <span className="name"><Film size={15} /> Video</span>
+          <span className="name"><Film size={18} /> Scenes</span>
           <div className="lane tall">{clips.map((c, i) => (
             <button key={i} className={'video' + (i === sel && !capSel ? ' on' : '')} style={{ left: at(startOf(i)), width: at(len(c)) }}
               onPointerDown={e => { setSel(i); setCapSel(null); drag(e, moveClip(i)); }}>
-              {handle(trimClip(i, true))}{c.name}{handle(trimClip(i, false))}</button>
+              {handle(trimClip(i, true))}<span className="frame"><Thumb f={c} /></span><span className="label">{i + 1}. {c.name.replace(/\.\w+$/, '')}</span>{handle(trimClip(i, false))}</button>
           ))}</div>
-          {[['original', 'Video audio'], ['voice', 'Voice'], ['music', 'Music'], ['sfx', 'Effects']].filter(([key]) => key !== 'original' || audio.some(a => a.track === key)).map(([key, name]) => [
-            <button key={key} className="name" title={`Mute or unmute ${name}`} onClick={e => { e.stopPropagation(); change({ muted: { ...muted, [key]: !muted[key] } }); }}>{muted[key] ? '🔇' : '🔊'} {name}</button>,
-            <div key={key + 'lane'} className="lane">{audio.filter(a => a.track === key).map(a => (
-              <button key={a.id} className={'music' + (capSel === a.id ? ' on' : '')} style={{ left: at(a.at), width: at(len(a)) }}
+          {[['original', 'Video audio', Film], ['voice', 'Voiceover', Mic], ['music', 'Music', Music], ['sfx', 'SFX', AudioLines]].filter(([key]) => key !== 'original' || audio.some(a => a.track === key)).map(([key, name, Icon]) => [
+            <button key={key} className="name" title={muted[key] ? `Turn ${name} on` : `Turn ${name} off`} onClick={e => { e.stopPropagation(); change({ muted: { ...muted, [key]: !muted[key] } }); }}>
+              <Icon size={18} /> {name} <i>{muted[key] ? <EyeOff size={16} /> : <Eye size={16} />}</i></button>,
+            <div key={key + 'lane'} className={`lane sound ${key}${muted[key] ? ' off' : ''}`}>{audio.filter(a => a.track === key).map(a => (
+              <button key={a.id} title={a.name} className={'music' + (capSel === a.id ? ' on' : '')} style={{ left: at(a.at), width: at(len(a)) }}
                 onPointerDown={e => { setCapSel(a.id); drag(e, dragAudio(a.id)); }}>
-                {handle(dragAudio(a.id, 'from'))}{a.name}{handle(dragAudio(a.id, 'to'))}</button>
+                {handle(dragAudio(a.id, 'from'))}<Wave path={a.path} start={a.start} length={a.length} />{handle(dragAudio(a.id, 'to'))}</button>
             ))}</div>
           ])}
           {!clips.length && <p className="track-hint">Your timeline is empty. Create a video, or drag clips here from Media.</p>}
-          <div className="head" style={{ left: `calc(116px + (100% - 116px) * ${total ? t / total : 0})` }} />
+          <div className="head" style={{ left: `calc(132px + (100% - 132px) * ${total ? t / total : 0})` }} />
         </div></div>
       </footer>
     </div>

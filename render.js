@@ -26,3 +26,17 @@ ipcMain.handle('render:scene', async (_, { png, image, seconds, size: [W, H], ca
     { maxBuffer: 1e7 }, (e, _o, err) => e ? fail(new Error(String(err).slice(-300))) : ok()));
   return { path: out, url: pathToFileURL(out).href, name: path.basename(out).replace(/^\d+-/, ''), image: false };
 });
+
+// Loudness peaks (20 per second) for drawing a waveform on the timeline
+ipcMain.handle('wave', (_, file) => new Promise(ok => execFile(ffmpeg,
+  ['-v', 'error', '-i', String(file), '-map', 'a:0', '-ac', '1', '-ar', '4000', '-f', 's16le', 'pipe:1'],
+  { encoding: 'buffer', maxBuffer: 1e8 }, (e, out) => {
+    const peaks = [];
+    for (let i = 0; !e && i < out.length; i += 400) {
+      let max = 0;
+      for (let j = i; j < Math.min(i + 400, out.length - 1); j += 2) max = Math.max(max, Math.abs(out.readInt16LE(j)));
+      peaks.push(max);
+    }
+    const top = peaks.reduce((a, b) => Math.max(a, b), 1);
+    ok(peaks.map(p => Math.round(p / top * 100) / 100));
+  })));
