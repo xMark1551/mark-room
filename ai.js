@@ -2,7 +2,7 @@
 const { app, ipcMain, safeStorage } = require('electron');
 const fs = require('fs'), path = require('path');
 
-const DEFAULTS = { gemini: 'gemini-flash-latest', openai: '', ollama: 'llama3.2' };
+const DEFAULTS = { claude: 'claude-sonnet-5-6', gemini: 'gemini-flash-latest', openai: '', ollama: 'llama3.2' };
 const file = () => path.join(app.getPath('userData'), 'ai.json');
 const read = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return { provider: 'gemini', models: {}, keys: {} }; } };
 
@@ -15,6 +15,12 @@ async function post(url, headers, body) {
 
 // Each provider takes (model, key, system, user) and returns JSON text
 const providers = {
+  claude: async (model, key, system, user) => {
+    const r = await post('https://api.anthropic.com/v1/messages', { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      { model, max_tokens: 16000, system, messages: [{ role: 'user', content: user }] });
+    if (r.stop_reason === 'max_tokens') throw new Error('The script was cut off. Ask for a shorter video.');
+    return r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  },
   gemini: async (model, key, system, user) => (await post(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     { 'x-goog-api-key': key },
@@ -37,7 +43,7 @@ that repeats each visible character's appearance. Write narration and dialogue i
 
 const settings = () => {
   const s = read();
-  return { provider: s.provider, models: { ...DEFAULTS, ...s.models }, hasKey: { gemini: !!s.keys.gemini, openai: !!s.keys.openai } };
+  return { provider: s.provider, models: { ...DEFAULTS, ...s.models }, hasKey: { claude: !!s.keys.claude, gemini: !!s.keys.gemini, openai: !!s.keys.openai } };
 };
 
 ipcMain.handle('ai:settings', settings);
@@ -59,7 +65,9 @@ ipcMain.handle('ai:script', async (_, request) => {
   if (provider !== 'ollama' && !s.keys[provider]) throw new Error('Add your API key in AI settings.');
   const key = s.keys[provider] && safeStorage.decryptString(Buffer.from(s.keys[provider], 'base64'));
   const text = await providers[provider](model, key, SYSTEM, JSON.stringify(request));
-  const script = JSON.parse(String(text).replace(/^```(json)?|```$/g, '').trim());
+  const script = JSON.parse(String(text).trim().replace(/^```(json)?|```$/g, '').trim());
   if (!Array.isArray(script.scenes) || !script.scenes.length) throw new Error('The AI returned no scenes. Try again.');
   return script;
 });
+
+module.exports = { key: provider => { const saved = read().keys[provider]; return saved && safeStorage.decryptString(Buffer.from(saved, 'base64')); } };
