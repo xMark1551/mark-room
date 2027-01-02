@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   splitStems: clip => ipcRenderer.invoke('splitStems', clip),
   levels: file => ipcRenderer.invoke('levels', file),
-  agent: (action, on) => ipcRenderer.invoke(action === 'toggle' ? 'agent:toggle' : 'agent:status', on),
+  agent: (action, on) => ipcRenderer.invoke(`agent:${['toggle', 'open'].find(a => a === action) ?? 'status'}`, on),
   onAgent: fn => {
     const listener = (_, call) => fn(call);
     ipcRenderer.on('agent:call', listener);

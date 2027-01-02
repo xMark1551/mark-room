@@ -1,5 +1,5 @@
 // Local tool server for the user's own Claude app (MCP). Mark Room never sees a Claude login.
-const { app, ipcMain, BrowserWindow } = require('electron');
+const { app, ipcMain, BrowserWindow, shell } = require('electron');
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
 
 const LINK = path.join(os.homedir(), '.markroom-agent.json'); // read by mcp.js
@@ -73,4 +73,18 @@ function stop() {
 const status = () => ({ on: !!server, client, lastSeen, count, script: path.join(__dirname, 'mcp.js') });
 ipcMain.handle('agent:status', status);
 ipcMain.handle('agent:toggle', (_, on) => { stop(); if (on) start(); return status(); });
+// Opens the official Claude Code in its own window. It handles sign-in itself, in the browser.
+ipcMain.handle('agent:open', async () => {
+  if (process.platform !== 'win32') throw new Error('This button works on Windows only. Run "claude" in a terminal.');
+  if (!server) start();
+  const file = path.join(app.getPath('userData'), 'open-claude.cmd');
+  const bridge = path.join(__dirname, 'mcp.js').replace(/%/g, '%%');
+  fs.writeFileSync(file, ['@echo off', 'chcp 65001 >nul',
+    'where claude >nul 2>nul || (echo Claude Code is not installed yet. & pause & exit /b)',
+    `call claude mcp add --scope user markroom -- node "${bridge}" >nul 2>nul`,
+    'call claude', 'pause'].join('\r\n'));
+  const error = await shell.openPath(file);
+  if (error) throw new Error(error);
+  return status();
+});
 app.on('will-quit', stop);
