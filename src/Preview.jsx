@@ -3,7 +3,7 @@ import { drawCaption } from './media.js';
 
 const FILTERS = { gray: 'grayscale(1)', sepia: 'sepia(1)' };
 
-export default function Preview({ clip, offset, playing, captions, onSelect, onMove, volume }) {
+export default function Preview({ clip, offset, playing, captions, onSelect, onMove, volume, size: [W, H] }) {
   const video = useRef(), canvas = useRef(), boxes = useRef([]);
   const speed = clip?.speed ?? 1;
   useEffect(() => {
@@ -20,7 +20,7 @@ export default function Preview({ clip, offset, playing, captions, onSelect, onM
   useEffect(() => { boxes.current = drawCaption(canvas.current, captions); });
   // Drag text directly on the picture
   function grab(e) {
-    const r = canvas.current.getBoundingClientRect(), k = 1080 / r.width;
+    const r = canvas.current.getBoundingClientRect(), k = W / r.width;
     const px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k;
     const hit = [...boxes.current].reverse().find(b => px >= b.left && px <= b.right && py >= b.top && py <= b.bottom);
     if (!hit) return;
@@ -35,14 +35,14 @@ export default function Preview({ clip, offset, playing, captions, onSelect, onM
   }
   // Fade in and out over half a second, same as the export
   const fade = clip?.fade ? Math.max(0, Math.min(1, offset / 0.5, (clip.length / speed - offset) / 0.5)) : 1;
-  const style = clip && { transform: `translate(${(clip.x ?? 0) / 10.8}%, ${(clip.y ?? 0) / 19.2}%) scaleX(${clip.flip ? -1 : 1}) scale(${clip.scale ?? 1}) rotate(${clip.rotation ?? 0}deg)`,
+  const style = clip && { transform: `translate(${(clip.x ?? 0) / W * 100}%, ${(clip.y ?? 0) / H * 100}%) scaleX(${clip.flip ? -1 : 1}) scale(${clip.scale ?? 1}) rotate(${clip.rotation ?? 0}deg)`,
     opacity: (clip.opacity ?? 1) * fade, filter: `brightness(${1 + (clip.brightness ?? 0)}) contrast(${clip.contrast ?? 1}) saturate(${clip.saturation ?? 1}) ${FILTERS[clip.filter] ?? ''}` };
   return (
     <div id="screen">
-      <div id="frame">
+      <div id="frame" style={{ aspectRatio: `${W} / ${H}`, '--ratio': W / H }}>
         <video ref={video} style={style} hidden={!clip || clip.image} />
         {clip?.image && <img src={clip.url} style={style} alt="" />}
-        <canvas ref={canvas} width="1080" height="1920" onPointerDown={grab} />
+        <canvas ref={canvas} width={W} height={H} onPointerDown={grab} />
       </div>
     </div>
   );

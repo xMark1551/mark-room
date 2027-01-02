@@ -3,6 +3,7 @@ import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
+import Create, { RATIOS } from './Create.jsx';
 import Studio from './Studio.jsx';
 import { drawCaption, duration } from './media.js';
 
@@ -35,7 +36,7 @@ export default function App() {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('My Project');
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState('Media');
+  const [tab, setTab] = useState('Create');
   const [right, setRight] = useState('Video');
   const [exported, setExported] = useState('');
   const [script, setScript] = useState(() => { try { return JSON.parse(localStorage.getItem('cutroom-script'))?.script ?? null; } catch { return null; } });
@@ -43,6 +44,9 @@ export default function App() {
   const [panels, setPanels] = useState({ library: true, properties: true });
   const players = useRef(new Map()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
   const [zoom, setZoom] = useState(1);
+  const [ratio, setRatio] = useState(() => RATIOS[localStorage.getItem('cutroom-ratio')] ? localStorage.getItem('cutroom-ratio') : '9:16');
+  useEffect(() => { localStorage.setItem('cutroom-ratio', ratio); }, [ratio]);
+  const size = RATIOS[ratio];
   const [assistant, setAssistant] = useState({ checking: true, label: 'AI' });
   const [volume, setVolume] = useState(1);
   const [query, setQuery] = useState('');
@@ -363,11 +367,11 @@ export default function App() {
 
   async function exportVideo() {
     if (!clips.length) return setStatus('Add a clip before exporting');
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 });
+    const canvas = Object.assign(document.createElement('canvas'), { width: size[0], height: size[1] });
     const caps = captions.map(k => { drawCaption(canvas, [k]); return { from: k.from, to: k.to, png: canvas.toDataURL() }; });
     setPlaying(false); setBusy(true); setStatus('Exporting…');
     try {
-      const out = await window.api.export({ clips, captions: caps, audio: audio.filter(a => !muted[a.track]) });
+      const out = await window.api.export({ clips, captions: caps, size, audio: audio.filter(a => !muted[a.track]) });
       setStatus(out ? `Saved to ${out}` : 'Export cancelled');
       if (out) setExported(out);
     } catch (e) { setStatus('Export failed. ' + e.message); }
@@ -415,10 +419,10 @@ export default function App() {
   );
   const icon = (Icon, label, action, cls = '') => <button className={'icon ' + cls} title={label} aria-label={label} onClick={action}><Icon size={17} /></button>;
   const media = library.map(f => f).filter(f => (tab === 'Audio' ? f.audio : true) && f.name.toLowerCase().includes(query.toLowerCase()));
-  const RAIL = [['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Wand2], ['Assistant', Bot], ['Pipeline', ListChecks]];
+  const RAIL = [['Create', Wand2], ['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Clapperboard], ['Assistant', Bot], ['Pipeline', ListChecks]];
 
   return (
-    <div id="app" onDragOver={e => e.preventDefault()}
+    <div id="app" className={tab === 'Create' ? 'creating' : ''} onDragOver={e => e.preventDefault()}
       onDrop={async e => { e.preventDefault(); if (e.dataTransfer.files.length) importMedia(await window.api.dropped(e.dataTransfer.files)); }}>
       <header>
         <div className="logo"><Clapperboard size={30} /><div><b>Mark Room</b><small>AI Video Editor</small></div></div>
@@ -435,6 +439,7 @@ export default function App() {
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
+      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} />
       <section className="left">
         {(tab === 'Media' || tab === 'Audio') ? <>
           <h3>{tab === 'Audio' ? 'Audio' : 'Local Media'}</h3>
@@ -472,7 +477,7 @@ export default function App() {
         <div className="fill" hidden={tab !== 'Assistant'}><Assistant onStatus={setAssistant} /></div>
       </section>
       <main>
-        <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing} volume={volume}
+        <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing} volume={volume} size={size}
           captions={captions.filter(k => t >= k.from && t < k.to)}
           onSelect={id => { setCapSel(id); setRight('Video'); }}
           onMove={(id, x, y, first) => { if (first) snapshot(); editText(id, { x, y }, false); }} />
@@ -485,6 +490,7 @@ export default function App() {
           <Volume2 size={17} /><input type="range" min="0" max="1" step="0.05" aria-label="Preview volume" value={volume} onChange={e => setVolume(+e.target.value)} />
           {icon(Maximize, 'Fullscreen', () => document.getElementById('screen').requestFullscreen())}
         </div>
+        <select aria-label="Aspect ratio" value={ratio} onChange={e => setRatio(e.target.value)}>{Object.keys(RATIOS).map(r => <option key={r}>{r}</option>)}</select>
         <div className="time">{clock(t)} / {clock(total)}</div>
         <label className="level">Music <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={Math.max(-60, Math.min(0, db))} />
           <small>{db > -60 ? `${db.toFixed(0)} dB` : 'silent'}</small></label>

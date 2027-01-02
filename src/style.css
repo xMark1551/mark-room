@@ -73,3 +73,18 @@ button:disabled { opacity: .5; cursor: default; }
 .assistant details.picker button { justify-content: flex-start; flex-shrink: 0; } .picker small { color: var(--dim); }
 .ai-status { border-radius: 999px; white-space: nowrap; } .ai-status small { color: var(--dim); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; } .dot.live { background: #22c55e; box-shadow: 0 0 6px #22c55e; } .dot.wait { background: #9a9bb5; }
+body { font-size: 14px; font-weight: 500; }
+.lane button, nav button { font-size: 12px; }
+#frame { max-width: 100%; max-height: 100%; height: auto; width: auto; }
+#screen { container-type: size; align-items: center; }
+#frame { width: min(100cqw, 100cqh * var(--ratio)); }
+.create { grid-column: 2 / -1; grid-row: 2 / 4; overflow: auto; padding: 24px max(24px, calc(50% - 460px)); display: flex; flex-direction: column; gap: 16px; }
+.create > * { flex-shrink: 0; } .create h1 { font-size: 26px; } .create > textarea { font-size: 17px; padding: 14px; }
+.options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; } .options input[type=number] { width: 90px; } .options > label select { max-width: 260px; }
+.options details > div { top: auto; min-width: 260px; max-height: 240px; overflow: auto; padding: 6px; gap: 6px; }
+.skill { display: flex; justify-content: space-between; gap: 8px; align-items: center; } .skill label input { display: inline; width: auto; }
+.create-button { padding: 12px 28px; font-size: 17px; font-weight: 700; margin-left: auto; }
+.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.board article { display: flex; flex-direction: column; gap: 6px; } .board article > div { background: var(--raised); border-radius: 8px; padding: 10px; overflow: auto; }
+.create .past { justify-content: flex-start; overflow: hidden; white-space: nowrap; }
+#app.creating > .left, #app.creating > main, #app.creating > .right, #app.creating > footer { display: none; }

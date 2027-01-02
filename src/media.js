@@ -1,22 +1,23 @@
 // Draws text overlays and returns their boxes, so the preview can drag them
 export function drawCaption(canvas, items = []) {
   const g = canvas.getContext('2d');
-  g.clearRect(0, 0, 1080, 1920);
-  return items.map(({ id, text, x = 540, y = 1450, size = 90, color = '#ffffff' }) => {
+  const W = canvas.width, H = canvas.height;
+  g.clearRect(0, 0, W, H);
+  return items.map(({ id, text, x = W / 2, y = Math.round(H * 0.76), size = 90, color = '#ffffff' }) => {
     g.font = `900 ${size}px "Segoe UI", sans-serif`; g.textAlign = 'center';
     g.lineWidth = size / 6; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.fillStyle = color;
     const lines = [''];
     for (const word of text.split(/\s+/)) {
       const i = lines.length - 1, next = lines[i] ? `${lines[i]} ${word}` : word;
-      if (lines[i] && g.measureText(next).width > 1000) lines.push(word);
+      if (lines[i] && g.measureText(next).width > (W - 80)) lines.push(word);
       else lines[i] = next;
     }
     const gap = size * 1.2;
     lines.forEach((line, i) => {
       const at = y - (lines.length - 1 - i) * gap;
-      g.strokeText(line, x, at, 1000); g.fillText(line, x, at, 1000);
+      g.strokeText(line, x, at, (W - 80)); g.fillText(line, x, at, (W - 80));
     });
-    const width = Math.min(1000, Math.max(...lines.map(l => g.measureText(l).width)));
+    const width = Math.min((W - 80), Math.max(...lines.map(l => g.measureText(l).width)));
     return { id, x, y, left: x - width / 2, right: x + width / 2, top: y - (lines.length - 1) * gap - size, bottom: y + size * 0.3 };
   });
 }

@@ -6,6 +6,7 @@ require('./ai.js');
 require('./comfy.js');
 require('./agent.js');
 require('./chat.js');
+require('./skills.js');
 const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 const TYPES = { media: ['mp4','mov','webm','mkv','png','jpg','jpeg','webp'], music: ['mp3','wav','m4a','aac','ogg'] };
@@ -81,7 +82,10 @@ ipcMain.handle('levels', (_, file) => new Promise((ok, fail) =>
     ok(peaks);
   })));
 
-ipcMain.handle('export', async (event, { clips, captions, audio = [] }) => {
+ipcMain.handle('export', async (event, { clips, captions, audio = [], size = [1080, 1920] }) => {
+  // Only the frame sizes the editor offers
+  const sizes = ['1920x1080', '1080x1920', '1080x1080', '1080x1350', '1080x1440', '2520x1080'];
+  const [W, H] = sizes.includes(size.join('x')) ? size : [1080, 1920];
   const save = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'video.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
   if (save.canceled) return null;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-'));
@@ -96,12 +100,12 @@ ipcMain.handle('export', async (event, { clips, captions, audio = [] }) => {
       const length = c.length / speed, angle = rotation * Math.PI / 180;
       const look = { gray: 'hue=s=0', sepia: 'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131' }[filter];
       const fades = fade ? [`fade=t=in:d=0.5:alpha=1`, `fade=t=out:st=${Math.max(0, length - 0.5)}:d=0.5:alpha=1`] : [];
-      const video = ['scale=1080:1920:force_original_aspect_ratio=decrease', `scale=iw*${scale}:ih*${scale}`, 'setsar=1', ...(flip ? ['hflip'] : []), `eq=brightness=${brightness}:contrast=${contrast}:saturation=${saturation}`,
+      const video = [`scale=${W}:${H}:force_original_aspect_ratio=decrease`, `scale=iw*${scale}:ih*${scale}`, 'setsar=1', ...(flip ? ['hflip'] : []), `eq=brightness=${brightness}:contrast=${contrast}:saturation=${saturation}`,
         ...(look ? [look] : []), `setpts=(PTS-STARTPTS)/${speed}`, 'fps=30', 'format=rgba',
         `rotate=${angle}:ow=rotw(${angle}):oh=roth(${angle}):c=none`, `colorchannelmixer=aa=${opacity}`, ...fades].join(',');
       const audio = sound ? `[0:a:0]atempo=${speed},volume=${volume},apad[a]` : '[1:a]anull[a]';
       await run([...input, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
-        '-filter_complex', `color=black:s=1080x1920:r=30[bg];[0:v:0]${video}[fg];[bg][fg]overlay=(W-w)/2+${x}:(H-h)/2+${y},format=yuv420p[v];${audio}`,
+        '-filter_complex', `color=black:s=${W}x${H}:r=30[bg];[0:v:0]${video}[fg];[bg][fg]overlay=(W-w)/2+${x}:(H-h)/2+${y},format=yuv420p[v];${audio}`,
         '-map', '[v]', '-map', '[a]', '-t', String(length), '-c:v', 'libx264', '-c:a', 'aac', '-ar', '48000', '-ac', '2', out]);
       parts.push(`file 'part${i}.mp4'`);
     }
