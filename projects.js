@@ -1,0 +1,21 @@
+// Saved projects: one JSON file each. Media stays where it is on disk.
+const { app, ipcMain } = require('electron');
+const fs = require('fs'), path = require('path');
+
+const dir = () => { const d = path.join(app.getPath('userData'), 'projects'); fs.mkdirSync(d, { recursive: true }); return d; };
+const file = id => { if (!/^[\w-]+$/.test(id)) throw new Error('Bad project id'); return path.join(dir(), `${id}.json`); };
+
+ipcMain.handle('projects:save', (_, project) => {
+  const target = file(project.id);
+  // Write to a temporary file first, so a crash cannot leave half a project
+  fs.writeFileSync(`${target}.tmp`, JSON.stringify({ ...project, updated: Date.now() }));
+  fs.renameSync(`${target}.tmp`, target);
+});
+ipcMain.handle('projects:list', () => fs.readdirSync(dir()).filter(f => f.endsWith('.json')).flatMap(f => {
+  try {
+    const { id, name, updated, ratio, data } = JSON.parse(fs.readFileSync(path.join(dir(), f), 'utf8'));
+    return [{ id, name, updated, ratio, clips: data.p.clips.length }];
+  } catch { return []; }
+}).sort((a, b) => b.updated - a.updated));
+ipcMain.handle('projects:load', (_, id) => JSON.parse(fs.readFileSync(file(id), 'utf8')));
+ipcMain.handle('projects:remove', (_, id) => fs.rmSync(file(id), { force: true }));

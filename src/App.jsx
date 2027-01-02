@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText, Wand2, ListChecks, Bot, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize, Scissors, Copy, Trash2, Plus, Minus, FlipHorizontal, Clapperboard } from 'lucide-react';
+import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText, Wand2, ListChecks, Bot, FolderOpen, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize, Scissors, Copy, Trash2, Plus, Minus, FlipHorizontal, Clapperboard } from 'lucide-react';
 import { svgToPng } from './media.js';
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
+import Projects from './Projects.jsx';
 import Create, { RATIOS } from './Create.jsx';
 import Studio from './Studio.jsx';
 import { drawCaption, duration } from './media.js';
@@ -341,7 +342,34 @@ export default function App() {
       return { ...old, clips: made, library: [...old.library, ...made], captions: captionsFor(plan.scenes) };
     });
   }
-  const newProject = () => { change({ clips: [], captions: [], audio: [], muted: {}, library: [], folders: [] }); setSel(0); setTime(0); };
+  const [projectId, setProjectId] = useState(() => localStorage.getItem('cutroom-project') || crypto.randomUUID());
+  useEffect(() => { localStorage.setItem('cutroom-project', projectId); }, [projectId]);
+  const hasWork = !!(clips.length || captions.length || audio.length || library.length || script);
+  const archive = () => hasWork && window.api.projects('save', { id: projectId, name: title, ratio, data: { p, script } });
+  // Swap the whole editor to another project. Undo does not cross projects.
+  function show(id, data, name, shape) {
+    past.current = []; future.current = [];
+    setPlaying(false); setSel(0); setCapSel(null); setTime(0); setChosen([]); setOpened(null); setExported('');
+    setProjectId(id); setP(data.p); setScript(data.script); setTitle(name); if (shape) setRatio(shape);
+  }
+  // Save the current work, then start empty. Files in "keep" (this prompt's uploads) come along.
+  async function startNew(keep = []) {
+    const saved = hasWork ? projectId : null;
+    await archive();
+    show(crypto.randomUUID(), { p: { clips: [], captions: [], audio: [], muted: {}, folders: [], library: library.filter(f => keep.includes(f.name)) }, script: null }, 'Untitled Project');
+    return saved;
+  }
+  async function openProject(id, keepCurrent = true) {
+    try {
+      if (keepCurrent) await archive();
+      const project = await window.api.projects('load', id);
+      show(project.id, project.data, project.name, project.ratio);
+    } catch (e) { setStatus(e.message); }
+  }
+  const newProject = () => startNew().then(() => setTab('Create'));
+  // Create keeps running across re-renders, so it calls the newest version of these
+  const latest_ = useRef();
+  latest_.current = { generateVideo, startNew, openProject, setTitle };
 
   // Actions the connected Claude app may run; each argument is checked here
   const agent = useRef();
@@ -537,10 +565,10 @@ export default function App() {
     change({ clips: [...clips, ...visual], audio: [...audio, ...sounds] });
     setChosen([]);
   }
-  const RAIL = [['Create', Wand2], ['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Clapperboard], ['Assistant', Bot], ['Pipeline', ListChecks]];
+  const RAIL = [['Create', Wand2], ['Projects', FolderOpen], ['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Clapperboard], ['Assistant', Bot], ['Pipeline', ListChecks]];
 
   return (
-    <div id="app" className={tab === 'Create' ? 'creating' : ''} onDragOver={e => e.preventDefault()}
+    <div id="app" className={tab === 'Create' || tab === 'Projects' ? 'creating' : ''} onDragOver={e => e.preventDefault()}
       onDrop={async e => { e.preventDefault(); if (e.dataTransfer.files.length) importMedia(await window.api.dropped(e.dataTransfer.files)); }}>
       <header>
         <div className="logo"><Clapperboard size={30} /><div><b>Mark Room</b><small>AI Video Editor</small></div></div>
@@ -553,11 +581,13 @@ export default function App() {
           {assistant.label}<small>{assistant.active ? 'Active' : assistant.checking ? 'Checking…' : 'Not connected'}</small>
         </button>
         {icon(Undo2, 'Undo (Ctrl+Z)', undo)}{icon(Redo2, 'Redo (Ctrl+Y)', redo)}
-        <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}><Save size={16} /> Save</button>
+        <button onClick={async () => { try { save(); await archive(); setStatus('Project saved'); } catch (e) { setStatus(e.message); } }}><Save size={16} /> Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
-      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={generateVideo} />
+      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={(...a) => latest_.current.generateVideo(...a)} onStart={keep => latest_.current.startNew(keep)}
+        onFail={id => latest_.current.openProject(id, false)} onTitle={name => latest_.current.setTitle(name)} />
+      <Projects visible={tab === 'Projects'} currentId={projectId} onOpen={id => openProject(id).then(() => setTab('Media'))} onNew={newProject} />
       <section className="left" onPointerDown={select} onDrop={e => moveTo(e, opened ?? undefined)}>
         {box && <div className="marquee" style={box} />}
         {(tab === 'Media' || tab === 'Audio') ? <>

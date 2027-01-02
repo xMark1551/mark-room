@@ -5,7 +5,7 @@ export const RATIOS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080
 const NAMES = { claude: 'Claude', gemini: 'Gemini', codex: 'Codex' };
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 
-export default function Create({ visible, ratio, setRatio, script, openEditor, onImport, onGenerate }) {
+export default function Create({ visible, ratio, setRatio, script, openEditor, onImport, onGenerate, onStart, onFail, onTitle }) {
   const [files, setFiles] = useState([]); // uploaded for this prompt
   const [prompt, setPrompt] = useState(() => read('cutroom-prompt', ''));
   const [history, setHistory] = useState(() => read('cutroom-history', []));
@@ -77,18 +77,27 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       sound ? 'Also add sound: call add_music once with a mood, tempo, chords and melody that fit the story, and call add_sfx once with effects timed to the actions in your scenes (seconds from the start of the video).' : 'Do not add music or sound effects.',
       `Request: ${prompt}`
     ].join('\n\n');
-    let result = 'Done';
+    let result = 'Done', previous = null;
     try {
+      // The old work goes to Projects, and the editor starts clean
+      previous = await onStart(files.flatMap(f => f.items ?? [f]).map(f => f.name));
+      await new Promise(ok => setTimeout(ok, 100));
       await window.api.chat('new');
       const before = localStorage.getItem('cutroom-script');
       const reply = await window.api.chat('send', { provider, text, model: id });
       if (localStorage.getItem('cutroom-script') === before) result = 'No script was saved';
       if (result === 'Done') {
-        await onGenerate(JSON.parse(localStorage.getItem('cutroom-script')).script, setStatus);
+        const made = JSON.parse(localStorage.getItem('cutroom-script')).script;
+        await onGenerate(made, setStatus);
+        onTitle(made.title || 'Untitled video');
         setStatus(`Video ready in Media. ${reply}`);
         openEditor();
       } else setStatus(`${result}. The AI replied: ${reply}`);
     } catch (e) { result = 'Failed'; setStatus(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
+    if (result !== 'Done' && previous) {
+      await onFail(previous);
+      setStatus(s => `${s} Your previous project is open again.`);
+    }
     setHistory(h => [{ ...entry, result }, ...h].slice(0, 30));
     setBusy(false);
   }
