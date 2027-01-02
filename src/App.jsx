@@ -669,10 +669,12 @@ export default function App() {
           <Volume2 size={17} /><input type="range" min="0" max="1" step="0.05" aria-label="Preview volume" value={volume} onChange={e => setVolume(+e.target.value)} />
           {icon(Maximize, 'Fullscreen', () => document.getElementById('screen').requestFullscreen())}
         </div>
+        <div className="under">
         <select aria-label="Aspect ratio" value={ratio} onChange={e => setRatio(e.target.value)}>{Object.keys(RATIOS).map(r => <option key={r}>{r}</option>)}</select>
         <div className="time">{clock(t)} / {clock(total)}</div>
         <label className="level">Music <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={Math.max(-60, Math.min(0, db))} />
           <small>{db > -60 ? `${db.toFixed(0)} dB` : 'silent'}</small></label>
+        </div>
       </main>
       <section className="right">
         <div className="row">{['Video', 'Audio', 'Speed', 'Adjust'].map(n => <button key={n} className={right === n ? 'on' : ''} onClick={() => setRight(n)}>{n}</button>)}</div>
@@ -694,18 +696,19 @@ export default function App() {
             <button disabled={busy} onClick={separate}>Audio separator</button>
           </div>
         ))}
-        {!capSel && right === 'Video' && <>
+        {!selected && !capSel && <p className="empty">Select a clip on the timeline to change its size, sound, speed and colour.</p>}
+        {selected && !capSel && right === 'Video' && <>
           <h3>Transform</h3>
           {slider('scale', 'Scale', 0.2, 2, 0.05, 1)}{slider('x', 'Position X', -1080, 1080, 10, 0)}{slider('y', 'Position Y', -1920, 1920, 10, 0)}
           {slider('rotation', 'Rotate', -180, 180, 1, 0)}{slider('opacity', 'Opacity', 0, 1, 0.05, 1)}
           <button onClick={() => update({ flip: !selected.flip })}><FlipHorizontal size={16} /> Flip</button>
         </>}
-        {!capSel && right === 'Audio' && <>
+        {selected && !capSel && right === 'Audio' && <>
           {slider('volume', 'Volume', 0, 2, 0.05, 1)}
           {selected && !selected.image && <button disabled={busy} onClick={separate}>Audio separator</button>}
         </>}
-        {!capSel && right === 'Speed' && slider('speed', 'Speed', 0.5, 2, 0.05, 1)}
-        {!capSel && right === 'Adjust' && <>
+        {selected && !capSel && right === 'Speed' && slider('speed', 'Speed', 0.5, 2, 0.05, 1)}
+        {selected && !capSel && right === 'Adjust' && <>
           {slider('brightness', 'Brightness', -0.5, 0.5, 0.05, 0)}{slider('contrast', 'Contrast', 0.5, 1.5, 0.05, 1)}{slider('saturation', 'Saturation', 0, 2, 0.05, 1)}
         </>}
       </section>
@@ -751,6 +754,7 @@ export default function App() {
                 {handle(dragAudio(a.id, 'from'))}{a.name}{handle(dragAudio(a.id, 'to'))}</button>
             ))}</div>
           ])}
+          {!clips.length && <p className="track-hint">Your timeline is empty. Create a video, or drag clips here from Media.</p>}
           <div className="head" style={{ left: `calc(116px + (100% - 116px) * ${total ? t / total : 0})` }} />
         </div></div>
       </footer>

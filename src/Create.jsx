@@ -98,6 +98,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
     <div className="create" hidden={!visible} onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); e.stopPropagation(); upload(e.dataTransfer.files); }}>
       <h1>What video do you want to make?</h1>
+      <p className="lead">Describe your idea, pick a style, and get an editable video.</p>
       <div className="composer">
         <textarea rows="5" aria-label="Video prompt" placeholder="A 2-minute funny cartoon about a lazy superhero who accidentally saves a city" value={prompt} onChange={e => setPrompt(e.target.value)} />
         {files.length > 0 && <div className="uploads">
@@ -118,7 +119,9 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
         </div>
       </div>
       {look && <small className="about">{look.description}</small>}
-      <p role="status">{status}</p>
+      {!prompt && <div className="ideas">{['A lazy superhero accidentally saves the city', 'Why the sky is blue, explained for kids', 'A robot learns to plant rice'].map(idea =>
+        <button key={idea} onClick={() => setPrompt(idea)}>{idea}</button>)}</div>}
+      {status && <p className="status" role="status">{busy && <i className="spin" />}{status}</p>}
       {script && <>
         <div className="row"><h2>{script.title}</h2><button className="primary" onClick={openEditor}>Open in Editor</button></div>
         <div className="board">{script.scenes.map((s, i) => (
