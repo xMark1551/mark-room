@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, Upload } from 'lucide-react';
+import { Sparkles, Plus } from 'lucide-react';
 
 export const RATIOS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350], '3:4': [1080, 1440], '21:9': [2520, 1080] };
 const NAMES = { claude: 'Claude', gemini: 'Gemini', codex: 'Codex' };
@@ -99,24 +99,25 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
     <div className="create" hidden={!visible} onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); e.stopPropagation(); upload(e.dataTransfer.files); }}>
       <h1>What video do you want to make?</h1>
-      <textarea rows="5" aria-label="Video prompt" placeholder="A 2-minute funny cartoon about a lazy superhero who accidentally saves a city" value={prompt} onChange={e => setPrompt(e.target.value)} />
-      <div className="uploads">
-        <label className="upload"><Upload size={17} /> Upload files
-          <input type="file" multiple hidden accept=".mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.txt,.md,.json,.csv,.srt,.zip"
-            onChange={e => { upload(e.target.files); e.target.value = ''; }} /></label>
-        {files.map(f => <button key={f.name} title="Remove from this prompt" onClick={() => setFiles(files.filter(x => x !== f))}>{f.name} ✕</button>)}
-        <small>or drop them here</small>
-      </div>
-      <div className="options">
-        <label>AI model<select value={model} onChange={e => setChoice(e.target.value)}>
-          {!models.length && <option value="">No AI connected</option>}
-          {models.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
-        <label>Aspect ratio<select value={ratio} onChange={e => setRatio(e.target.value)}>{Object.keys(RATIOS).map(r => <option key={r}>{r}</option>)}</select></label>
-        <label>Seconds<input type="number" min="5" max="600" value={seconds} onChange={e => setSeconds(+e.target.value)} /></label>
-        <label>Animation style<select value={style} onChange={e => setStyle(e.target.value)}>
-          <option value="">Flat cartoon</option>{skills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        {busy ? <button className="create-button" onClick={() => window.api.chat('stop')}>Stop</button>
-          : <button className="primary create-button" onClick={create}><Sparkles size={20} /> Create</button>}
+      <div className="composer">
+        <textarea rows="5" aria-label="Video prompt" placeholder="A 2-minute funny cartoon about a lazy superhero who accidentally saves a city" value={prompt} onChange={e => setPrompt(e.target.value)} />
+        {files.length > 0 && <div className="uploads">
+          {files.map(f => <button key={f.name} title="Remove from this prompt" onClick={() => setFiles(files.filter(x => x !== f))}>{f.name} ✕</button>)}
+        </div>}
+        <div className="options">
+          <label className="plus" title="Upload files, or drop them here"><Plus size={20} />
+            <input type="file" multiple hidden aria-label="Upload files" accept=".mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.txt,.md,.json,.csv,.srt,.zip"
+              onChange={e => { upload(e.target.files); e.target.value = ''; }} /></label>
+          <select aria-label="AI model" title="AI model" value={model} onChange={e => setChoice(e.target.value)}>
+            {!models.length && <option value="">No AI connected</option>}
+            {models.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+          <select aria-label="Aspect ratio" title="Aspect ratio" value={ratio} onChange={e => setRatio(e.target.value)}>{Object.keys(RATIOS).map(r => <option key={r}>{r}</option>)}</select>
+          <span className="secs" title="Length in seconds"><input type="number" aria-label="Seconds" min="5" max="600" value={seconds} onChange={e => setSeconds(+e.target.value)} /> sec</span>
+          <select aria-label="Animation style" title="Animation style" value={style} onChange={e => setStyle(e.target.value)}>
+            <option value="">Flat cartoon</option>{skills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          {busy ? <button className="create-button" onClick={() => window.api.chat('stop')}>Stop</button>
+            : <button className="primary create-button" onClick={create}><Sparkles size={18} /> Create</button>}
+        </div>
       </div>
       {look && <small className="about">{look.description}</small>}
       <p role="status">{status}</p>
