@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   animCheck: scene => ipcRenderer.invoke('anim:check', scene),
   animRender: scene => ipcRenderer.invoke('anim:render', scene),
   synth: job => ipcRenderer.invoke('synth', job),
-  projects: (action, arg) => ipcRenderer.invoke(`projects:${['save', 'load', 'remove'].find(a => a === action) ?? 'list'}`, arg),
+  projects: (action, arg) => ipcRenderer.invoke(`projects:${['save', 'load', 'remove', 'rename', 'duplicate'].find(a => a === action) ?? 'list'}`, arg),
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),

@@ -587,7 +587,9 @@ export default function App() {
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
       <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={(...a) => latest_.current.generateVideo(...a)} onStart={keep => latest_.current.startNew(keep)}
         onFail={id => latest_.current.openProject(id, false)} onTitle={name => latest_.current.setTitle(name)} />
-      <Projects visible={tab === 'Projects'} currentId={projectId} onOpen={id => openProject(id).then(() => setTab('Media'))} onNew={newProject} />
+      <Projects visible={tab === 'Projects'} currentId={projectId} onOpen={id => (id === projectId ? Promise.resolve() : openProject(id)).then(() => setTab('Media'))} onNew={newProject}
+        onSaveCurrent={async () => { await archive(); }} onRenamed={setTitle}
+        onDeleteCurrent={() => show(crypto.randomUUID(), { p: { clips: [], captions: [], audio: [], muted: {}, folders: [], library: [] }, script: null }, 'Untitled Project')} />
       <section className="left" onPointerDown={select} onDrop={e => moveTo(e, opened ?? undefined)}>
         {box && <div className="marquee" style={box} />}
         {(tab === 'Media' || tab === 'Audio') ? <>

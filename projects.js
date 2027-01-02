@@ -14,8 +14,17 @@ ipcMain.handle('projects:save', (_, project) => {
 ipcMain.handle('projects:list', () => fs.readdirSync(dir()).filter(f => f.endsWith('.json')).flatMap(f => {
   try {
     const { id, name, updated, ratio, data } = JSON.parse(fs.readFileSync(path.join(dir(), f), 'utf8'));
-    return [{ id, name, updated, ratio, clips: data.p.clips.length }];
+    // A random picture or video from the project is its cover
+    const visuals = [...data.p.clips, ...data.p.library].filter(x => !x.audio);
+    const cover = visuals[Math.floor(Math.random() * visuals.length)];
+    return [{ id, name, updated, ratio, clips: data.p.clips.length, cover: cover && { url: cover.url, image: !!cover.image } }];
   } catch { return []; }
 }).sort((a, b) => b.updated - a.updated));
 ipcMain.handle('projects:load', (_, id) => JSON.parse(fs.readFileSync(file(id), 'utf8')));
 ipcMain.handle('projects:remove', (_, id) => fs.rmSync(file(id), { force: true }));
+const change = (from, patch) => fs.writeFileSync(file(patch.id ?? from), JSON.stringify({ ...JSON.parse(fs.readFileSync(file(from), 'utf8')), ...patch, updated: Date.now() }));
+ipcMain.handle('projects:rename', (_, { id, name }) => { if (String(name).trim()) change(id, { name: String(name).trim().slice(0, 100) }); });
+ipcMain.handle('projects:duplicate', (_, id) => {
+  const { name } = JSON.parse(fs.readFileSync(file(id), 'utf8'));
+  change(id, { id: require('crypto').randomUUID(), name: `${name} copy` });
+});
