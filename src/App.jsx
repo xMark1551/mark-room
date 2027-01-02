@@ -241,7 +241,7 @@ export default function App() {
     if (items.length) change({ clips: [...clips, ...media], library: [...library, ...items] });
   }
   const use = async f => f.audio ? addAudio({ path: f.path, url: f.url, name: f.name, track, at: t, start: 0,
-      length: f.max ?? await duration(f.url), max: f.max ?? await duration(f.url) }) : setClips([...clips, { ...f }], clips.length);
+      length: f.max ?? await duration(f.url), max: f.max ?? await duration(f.url) }) : setClips([...clips, { ...DEFAULTS, start: 0, length: 3, max: f.image ? Infinity : f.max, ...f }], clips.length);
 
   function split() {
     const a = audio.find(x => x.id === capSel);
