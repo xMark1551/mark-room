@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   renderScene: scene => ipcRenderer.invoke('render:scene', scene),
   animCheck: scene => ipcRenderer.invoke('anim:check', scene),
   animRender: scene => ipcRenderer.invoke('anim:render', scene),
+  synth: job => ipcRenderer.invoke('synth', job),
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),

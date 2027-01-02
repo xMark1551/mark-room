@@ -10,6 +10,7 @@ require('./skills.js');
 require('./zip.js');
 require('./render.js');
 require('./anim.js');
+require('./synth.js');
 const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 const TYPES = { media: ['mp4','mov','webm','mkv','png','jpg','jpeg','webp'], music: ['mp3','wav','m4a','aac','ogg'] };

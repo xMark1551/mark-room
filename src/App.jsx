@@ -361,6 +361,24 @@ export default function App() {
       setScript(s => ({ ...s, scenes: s.scenes.map((x, i) => i === a.index ? { ...x, code: a.code } : x) }));
       return 'Done';
     }
+    if (name === 'add_music' || name === 'add_sfx') {
+      if (!script) throw new Error('Call set_script first.');
+      const total = script.scenes.reduce((s, x) => s + (Number(x.duration) || 5), 0), isMusic = name === 'add_music';
+      const cues = isMusic ? [{ type: 'music', at: 0 }] : (a.cues ?? []).slice(0, 40);
+      const files = {}, made = [];
+      for (const cue of cues) {
+        const file = files[cue.type] ??= await window.api.synth(isMusic ? { ...a, type: 'music', seconds: total } : { type: cue.type });
+        made.push({ path: file.path, url: file.url, name: file.name, max: file.max, id: crypto.randomUUID(), generated: true,
+          track: isMusic ? 'music' : 'sfx', at: n(cue.at, 0, total), start: 0, length: file.max, volume: isMusic ? 0.35 : 0.8, fadeIn: 0, fadeOut: 0 });
+      }
+      // A new soundtrack replaces the earlier generated one, never your own audio
+      setP(old => {
+        record(old);
+        return { ...old, audio: [...old.audio.filter(x => !(x.generated && x.track === (isMusic ? 'music' : 'sfx'))), ...made],
+          library: [...old.library, ...Object.values(files)] };
+      });
+      return 'Done';
+    }
     if (name === 'set_script') {
       if (!Array.isArray(a.scenes) || !a.scenes.length) throw new Error('scenes is empty');
       setScript({ title: String(a.title), characters: a.characters ?? [], scenes: a.scenes.map(s => ({ ...s, duration: n(s.duration ?? 5, 1, 600) })) });

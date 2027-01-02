@@ -17,6 +17,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
   const [style, setStyle] = useState(() => read('cutroom-style', ''));
   useEffect(() => { localStorage.setItem('cutroom-style', JSON.stringify(style)); }, [style]);
   const [status, setStatus] = useState('');
+  const [sound, setSound] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { localStorage.setItem('cutroom-prompt', JSON.stringify(prompt)); }, [prompt]);
@@ -73,6 +74,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       `Call set_script once with the title, characters and at most 8 scenes (duration, narration, visual, camera). Then call animate_scene for every scene. The canvas is ${RATIOS[ratio].join(' by ')} pixels (aspect ratio ${ratio}). Make characters really move (walk, talk, blink, gesture, react) and move the camera. Draw only with the 2D canvas API, fill the whole frame, make the same frame for the same t, load nothing, draw no captions, and keep each code under 8000 characters with the same character designs in every scene. To show an uploaded picture instead, set the scene's image to its file name and do not animate it. Finish with a two-sentence summary.`,
       ...files.flatMap(f => f.items ?? [f]).map(f => f.text !== undefined ? `<reference file="${f.name}">\n${f.text}\n</reference>`
         : `The user uploaded "${f.name}" to the library. ${f.audio ? 'You cannot hear it; judge by its name and use add_sound if it fits.' : 'Look at it with view_media before planning, then use add_clip if it fits.'}`),
+      sound ? 'Also add sound: call add_music once with a mood, tempo, chords and melody that fit the story, and call add_sfx once with effects timed to the actions in your scenes (seconds from the start of the video).' : 'Do not add music or sound effects.',
       `Request: ${prompt}`
     ].join('\n\n');
     let result = 'Done';
@@ -111,6 +113,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
         <label>Seconds<input type="number" min="5" max="600" value={seconds} onChange={e => setSeconds(+e.target.value)} /></label>
         <label>Animation style<select value={style} onChange={e => setStyle(e.target.value)}>
           <option value="">Flat cartoon</option>{styles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="check"><input type="checkbox" checked={sound} onChange={e => setSound(e.target.checked)} /> Music and SFX</label>
         <details><summary>Skills ({active.length}) ▾</summary>
           <div>
             {own.map(s => (

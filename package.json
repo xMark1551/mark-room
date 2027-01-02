@@ -21,7 +21,7 @@
   "build": {
     "appId": "com.example.cutroom",
     "productName": "Cutroom",
-    "files": ["main.js", "preload.js", "ai.js", "comfy.js", "agent.js", "chat.js", "skills.js", "zip.js", "render.js", "anim.js", "styles/**", "mcp.js", "separate.mjs", "ui/**"],
+    "files": ["main.js", "preload.js", "ai.js", "comfy.js", "agent.js", "chat.js", "skills.js", "zip.js", "render.js", "anim.js", "synth.js", "styles/**", "mcp.js", "separate.mjs", "ui/**"],
     "asarUnpack": ["node_modules/ffmpeg-static/**", "node_modules/onnxruntime-node/**"],
     "win": { "target": "portable" }
   }
