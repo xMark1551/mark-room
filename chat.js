@@ -90,7 +90,7 @@ const send = {
       '-c', "sandbox_mode='read-only'", '-c', 'features.shell_tool=false', '-c', 'features.unified_exec=false',
       '-c', "mcp_servers.markroom.command='node'", '-c', `mcp_servers.markroom.args=['${bridge}']`,
       '-c', "mcp_servers.markroom.default_tools_approval_mode='approve'"];
-    if (effort) args.push('-c', `model_reasoning_effort='${effort}'`);
+    if (effort) args.push('--effort', effort);
     if (model) args.push('-m', model);
     if (sessions.codex) args.push(sessions.codex);
     args.push('-');
