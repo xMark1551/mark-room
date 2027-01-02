@@ -154,3 +154,36 @@ nav button { border-radius: 10px; color: var(--dim); } nav button.on, nav button
 .under { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .under select { padding-block: 4px; } .under .level meter { width: 90px; }
 #app { grid-template-rows: 52px minmax(0, 1fr) 290px; }
+
+/* Charcoal theme */
+:root { --bg: #1a1a1b; --panel: #222224; --raised: #2d2d30; --line: #343438; --accent: #e8e8e8; --dim: #9b9ba1; }
+body { background-color: var(--bg); color: #f2f2f3;
+  background-image: radial-gradient(1.5px 1.5px at 23px 61px, #4a7c9b88 60%, transparent 0), radial-gradient(1.5px 1.5px at 177px 149px, #8d7a3a88 60%, transparent 0), radial-gradient(1.5px 1.5px at 101px 233px, #6d5b8f88 60%, transparent 0);
+  background-size: 317px 283px, 419px 337px, 263px 397px; }
+button, summary, select { border-radius: 999px; font-weight: 600; } input:not([type=range], [type=color], [type=checkbox]) { border-radius: 999px; } textarea { border-radius: 14px; }
+.primary { background: #fff; border-color: #fff; color: #161617; } .primary small { color: #555; }
+.on, nav button.on, .media.chosen { background: #3a3a3e; border-color: #55555b; }
+.logo { color: #fff; } .drop { border-color: #55555b; border-radius: 16px; } .drop small { color: var(--dim); }
+#screen { border-color: var(--line); } .composer:focus-within { border-color: #66666c; } .head { background: #fff; }
+#app { grid-template-columns: 60px 290px minmax(0, 1fr) 290px; }
+nav { border-right: 1px solid var(--line); padding-right: 4px; }
+nav button, nav button:not(.on) { padding: 12px 0; border-radius: 14px; flex-shrink: 0; } nav button span { display: none; }
+.projects { grid-column: 2 / -1; grid-row: 2 / 4; overflow: auto; padding: 8px 24px; display: flex; flex-direction: column; gap: 22px; }
+.projects > * { flex-shrink: 0; }
+.pbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .pbar select, .pbar > .primary { padding: 12px 20px; }
+.tabs { display: flex; gap: 4px; padding: 4px; background: var(--panel); border-radius: 999px; margin-right: auto; }
+.tabs button { background: none; border: 0; padding: 9px 18px; } .tabs button.sel { background: #fff; color: #161617; } .tabs small { opacity: .6; }
+.search { display: flex; align-items: center; gap: 10px; width: 360px; padding: 0 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; }
+.search input:not([type=range]) { background: none; border: 0; flex: 1; padding: 12px 0; outline: 0; } kbd { font: 11px monospace; color: var(--dim); background: var(--line); border-radius: 6px; padding: 2px 6px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 20px; }
+.pcard { display: flex; gap: 24px; padding: 12px; background: var(--panel); border-radius: 22px; }
+.thumb { position: relative; width: 140px; height: 196px; flex-shrink: 0; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: linear-gradient(160deg, #3a3a3d, #151516); }
+.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; } .thumb > span { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.badge { display: inline-block; align-self: flex-start; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: #333337; }
+.thumb .badge { position: absolute; left: 8px; top: 8px; background: #161617cc; } .thumb .badge.ratio { left: auto; right: 8px; top: auto; bottom: 8px; }
+.info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; } .info h3 { font-size: 18px; overflow-wrap: anywhere; } .info > small { color: var(--dim); }
+.foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-bottom: 4px; }
+.foot > button { padding: 13px 24px; background: #3a3a3e; border: 0; }
+.foot summary { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: #3a3a3e; border: 0; }
+.foot details > div { left: auto; right: 0; top: auto; bottom: 100%; border-radius: 14px; overflow: hidden; } .foot details > div button { border: 0; border-radius: 0; }
+#app.creating > .projects[hidden] { display: none; }

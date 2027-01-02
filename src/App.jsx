@@ -584,7 +584,7 @@ export default function App() {
         <button onClick={async () => { try { save(); await archive(); setStatus('Project saved'); } catch (e) { setStatus(e.message); } }}><Save size={16} /> Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
-      <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
+      <nav>{RAIL.map(([name, Icon]) => <button key={name} title={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={21} /><span>{name}</span></button>)}</nav>
       <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={(...a) => latest_.current.generateVideo(...a)} onStart={keep => latest_.current.startNew(keep)}
         onFail={id => latest_.current.openProject(id, false)} onTitle={name => latest_.current.setTitle(name)} />
       <Projects visible={tab === 'Projects'} currentId={projectId} onOpen={id => (id === projectId ? Promise.resolve() : openProject(id)).then(() => setTab('Media'))} onNew={newProject}
