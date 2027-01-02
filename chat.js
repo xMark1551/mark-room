@@ -37,13 +37,17 @@ ipcMain.handle('claude:status', async () => {
   } catch { return 'Claude Code not found'; }
 });
 
-ipcMain.handle('claude:send', async (_, text) => {
+ipcMain.handle('claude:send', async (_, { text, model }) => {
   if (running) throw new Error('Claude is still working.');
   await agent.start();
   const config = path.join(app.getPath('userData'), 'markroom-mcp.json');
   fs.writeFileSync(config, JSON.stringify({ mcpServers: { markroom: { command: 'node', args: [path.join(__dirname, 'mcp.js')] } } }));
   // Only Mark Room's tools are available: no shell, file or web access
   const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--mcp-config', config, '--allowedTools', 'mcp__markroom'];
+  if (model) {
+    if (!/^[a-z0-9-]+$/.test(model)) throw new Error('Unknown model.');
+    args.push('--model', model);
+  }
   if (session) args.push('--resume', session);
   const intro = session ? '' : 'You are the assistant inside the Mark Room video editor. Use the markroom tools to read and change the project, and never claim a change you did not make with a tool. Keep replies short.\n\n';
   running = claude(args, intro + String(text));
