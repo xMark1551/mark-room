@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText, Wand2, ListChecks, Bot, SkipBack, SkipForward, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize, Scissors, Copy, Trash2, Plus, Minus, FlipHorizontal, Clapperboard } from 'lucide-react';
+import { svgToPng } from './media.js';
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
@@ -283,7 +284,7 @@ export default function App() {
     setText('');
   }
   // Spread each scene's narration over its time, a few words per subtitle
-  function addSubtitles(scenes) {
+  function captionsFor(scenes) {
     const added = [];
     let from = 0;
     for (const s of scenes) {
@@ -293,6 +294,10 @@ export default function App() {
         from: from + i * seconds / parts, to: from + (i + 1) * seconds / parts });
       from += seconds;
     }
+    return added;
+  }
+  function addSubtitles(scenes) {
+    const added = captionsFor(scenes);
     change({ captions: added });
     setStatus(clips.length ? 'Subtitles added' : 'Subtitles added. Now add clips under them.');
   }
@@ -308,6 +313,26 @@ export default function App() {
       let done = false;
       const next = found ? old.clips.flatMap(c => c.scene !== scene ? [c] : done ? [] : (done = true, [clip])) : [...old.clips, clip];
       return { ...old, clips: next, library: [...old.library, clip] };
+    });
+  }
+  // Render each scene as its own clip, so every scene can be edited separately
+  async function generateVideo(plan, report) {
+    const made = [];
+    for (const [i, scene] of plan.scenes.entries()) {
+      report(`Rendering scene ${i + 1} of ${plan.scenes.length}…`);
+      const picture = scene.image && library.find(f => f.image && f.name === scene.image);
+      if (!picture && !scene.svg) throw new Error(`Scene ${i + 1} has no picture. Click Create again.`);
+      const file = await window.api.renderScene({ seconds: scene.duration, size, camera: scene.camera, name: `Scene ${i + 1}`,
+        ...(picture ? { image: picture.path } : { png: await svgToPng(scene.svg, size, i) }) });
+      const max = await duration(file.url);
+      if (!max) throw new Error(`Scene ${i + 1} did not render.`);
+      made.push({ ...file, ...DEFAULTS, start: 0, max, length: max });
+    }
+    // The new video replaces the timeline; Ctrl+Z brings the old one back
+    setPlaying(false); setSel(0); setTime(0); setCapSel(null);
+    setP(old => {
+      record(old);
+      return { ...old, clips: made, library: [...old.library, ...made], captions: captionsFor(plan.scenes) };
     });
   }
   const newProject = () => { change({ clips: [], captions: [], audio: [], muted: {}, library: [] }); setSel(0); setTime(0); };
@@ -443,7 +468,7 @@ export default function App() {
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
-      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} />
+      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={generateVideo} />
       <section className="left">
         {(tab === 'Media' || tab === 'Audio') ? <>
           <h3>{tab === 'Audio' ? 'Audio' : 'Local Media'}</h3>

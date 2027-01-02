@@ -5,7 +5,7 @@ export const RATIOS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080
 const NAMES = { claude: 'Claude', gemini: 'Gemini', codex: 'Codex' };
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 
-export default function Create({ visible, ratio, setRatio, script, openEditor, onImport }) {
+export default function Create({ visible, ratio, setRatio, script, openEditor, onImport, onGenerate }) {
   const [files, setFiles] = useState([]); // uploaded for this prompt
   const [prompt, setPrompt] = useState(() => read('cutroom-prompt', ''));
   const [history, setHistory] = useState(() => read('cutroom-history', []));
@@ -65,7 +65,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
     const text = [
       ...active.map(s => `<skill name="${s.name}">\n${s.text}\n</skill>`),
       `Create a video plan. Aspect ratio ${ratio}, about ${seconds} seconds.`,
-      'Call set_script with the title, characters and scenes (duration, narration, dialogue, visual, camera, animation, sfx, music, prompt), framed for that aspect ratio. Then call captions_from_script. Finish with a two-sentence summary.',
+      `Call set_script once with the title, characters and at most 12 scenes (duration, narration, visual, camera), framed for that aspect ratio. The app renders your drawings into the video, so give every scene an svg field: a complete cartoon illustration with xmlns, viewBox="0 0 ${RATIOS[ratio].join(' ')}", a full background, consistent characters, no text, under 4000 characters. To use an uploaded picture instead, set image to its exact file name. camera is one of: zoom in, zoom out, pan left, pan right. Finish with a two-sentence summary.`,
       ...files.flatMap(f => f.items ?? [f]).map(f => f.text !== undefined ? `<reference file="${f.name}">\n${f.text}\n</reference>`
         : `The user uploaded "${f.name}" to the library. ${f.audio ? 'You cannot hear it; judge by its name and use add_sound if it fits.' : 'Look at it with view_media before planning, then use add_clip if it fits.'}`),
       `Request: ${prompt}`
@@ -76,7 +76,11 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       const before = localStorage.getItem('cutroom-script');
       const reply = await window.api.chat('send', { provider, text, model: id });
       if (localStorage.getItem('cutroom-script') === before) result = 'No script was saved';
-      setStatus(result === 'Done' ? reply : `${result}. The AI replied: ${reply}`);
+      if (result === 'Done') {
+        await onGenerate(JSON.parse(localStorage.getItem('cutroom-script')).script, setStatus);
+        setStatus(`Video ready in Media. ${reply}`);
+        openEditor();
+      } else setStatus(`${result}. The AI replied: ${reply}`);
     } catch (e) { result = 'Failed'; setStatus(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
     setHistory(h => [{ ...entry, result }, ...h].slice(0, 30));
     setBusy(false);
@@ -118,7 +122,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       {script && <>
         <div className="row"><h2>{script.title}</h2><button className="primary" onClick={openEditor}>Open in Editor</button></div>
         <div className="board">{script.scenes.map((s, i) => (
-          <article key={i}><div style={{ aspectRatio: ratio.replace(':', '/') }}>{s.visual || s.prompt}</div><b>Scene {i + 1} · {s.duration}s</b><small>{s.narration || s.dialogue}</small></article>
+          <article key={i}><div style={{ aspectRatio: ratio.replace(':', '/') }}>{s.svg ? <img src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.svg)} alt={s.visual || ''} /> : s.visual || s.prompt}</div><b>Scene {i + 1} · {s.duration}s</b><small>{s.narration || s.dialogue}</small></article>
         ))}</div>
       </>}
       {history.length > 0 && <><h3>Recent prompts</h3>

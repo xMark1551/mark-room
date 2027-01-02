@@ -19,7 +19,7 @@ const TOOLS = [
   tool('view_media', 'See a library picture, or a video frame at "at" seconds.', { name: str, at: num }, ['name']),
   tool('set_script', 'Save a story with characters and scenes (storyboard).', { title: str,
     characters: { type: 'array', items: { type: 'object', properties: { name: str, description: str } } },
-    scenes: { type: 'array', items: { type: 'object', properties: { duration: num, narration: str, dialogue: str, visual: str, camera: str, animation: str, music: str, sfx: str, prompt: str } } } }, ['title', 'scenes']),
+    scenes: { type: 'array', items: { type: 'object', properties: { duration: num, narration: str, dialogue: str, visual: str, camera: str, animation: str, music: str, sfx: str, prompt: str, svg: str, image: str } } } }, ['title', 'scenes']),
   tool('captions_from_script', 'Replace all captions with the script narration.'),
   tool('add_clip', 'Add a picture or video from the library to the end of the timeline.', { name: str }, ['name']),
   tool('edit_clip', 'Change a timeline clip. index starts at 0. x and y are pixels on a 1080x1920 frame (camera framing).',
@@ -67,7 +67,7 @@ function start() {
   server = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.headers.authorization !== `Bearer ${token}`) return res.writeHead(403).end();
     let body = '';
-    req.on('data', d => { body += d; if (body.length > 1e6) req.destroy(); });
+    req.on('data', d => { body += d; if (body.length > 5e6) req.destroy(); });
     req.on('end', async () => {
       let id = null;
       try {

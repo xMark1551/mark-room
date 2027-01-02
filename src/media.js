@@ -25,3 +25,13 @@ export const duration = url => new Promise(ok => {
   const v = document.createElement('video');
   v.onloadedmetadata = () => ok(v.duration); v.onerror = () => ok(0); v.src = url;
 });
+
+// An SVG shown through an image cannot run scripts or load anything from outside
+export async function svgToPng(svg, [width, height], index) {
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  try { await img.decode(); } catch { throw new Error(`The drawing for scene ${index + 1} is broken. Click Create again.`); }
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+  return canvas.toDataURL('image/png');
+}
