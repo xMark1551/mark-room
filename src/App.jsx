@@ -323,19 +323,21 @@ export default function App() {
     });
   }
   // Render each scene as its own clip, so every scene can be edited separately
-  async function generateVideo(plan, report) {
+  async function generateVideo(plan, report, only) {
     const made = [];
     for (const [i, scene] of plan.scenes.entries()) {
+      if (only !== undefined && i !== only) continue;
       report(`Rendering scene ${i + 1} of ${plan.scenes.length}…`);
       const picture = scene.image && library.find(f => f.image && f.name === scene.image);
-      if (!scene.code && !picture && !scene.svg) throw new Error(`Scene ${i + 1} has no picture. Click Create again.`);
+      if (!scene.code && !picture && !scene.svg) throw new Error(`Scene ${i + 1} has no picture. Click Make video to draw it.`);
       const job = { seconds: scene.duration, size, camera: scene.camera, name: `Scene ${i + 1}` };
       const file = scene.code ? await window.api.animRender({ ...job, code: scene.code })
         : await window.api.renderScene({ ...job, ...(picture ? { image: picture.path } : { png: await svgToPng(scene.svg, size, i) }) });
       const max = await duration(file.url);
       if (!max) throw new Error(`Scene ${i + 1} did not render.`);
-      made.push({ ...file, ...DEFAULTS, start: 0, max, length: max, folder: plan.title || 'Untitled video' });
+      made.push({ ...file, ...DEFAULTS, start: 0, max, length: max, folder: plan.title || 'Untitled video', scene: `plan-${i}` });
     }
+    if (only !== undefined) return addGenerated(made[0], made[0].scene);
     // The new video replaces the timeline; Ctrl+Z brings the old one back
     setPlaying(false); setSel(0); setTime(0); setCapSel(null);
     setP(old => {
@@ -388,12 +390,18 @@ export default function App() {
       const f = find(false);
       return { viewPath: f.path, at: f.image ? 0 : n(a.at ?? 0, 0, 36000) };
     }
-    if (name === 'animate_scene') {
-      const scene = script?.scenes[a.index];
-      if (!scene) throw new Error('No scene at that index. Call set_script first.');
-      await window.api.animCheck({ code: a.code, size, seconds: scene.duration });
-      setScript(s => ({ ...s, scenes: s.scenes.map((x, i) => i === a.index ? { ...x, code: a.code } : x) }));
-      return 'Done';
+    if (name === 'animate_scenes') {
+      const good = {}, failed = {};
+      for (const { index, code } of a.scenes ?? []) {
+        const scene = script?.scenes[index];
+        try {
+          if (!scene) throw new Error('No scene at that index');
+          await window.api.animCheck({ code, size, seconds: scene.duration });
+          good[index] = code;
+        } catch (e) { failed[index] = e.message.replace(/^Error invoking remote method '[^']+': /, '').slice(0, 200); }
+      }
+      setScript(s => ({ ...s, scenes: s.scenes.map((x, i) => good[i] ? { ...x, code: good[i] } : x) }));
+      return { drawn: Object.keys(good), failed };
     }
     if (name === 'add_music' || name === 'add_sfx') {
       if (!script) throw new Error('Call set_script first.');
@@ -586,7 +594,7 @@ export default function App() {
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} title={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={21} /><span>{name}</span></button>)}</nav>
-      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={(...a) => latest_.current.generateVideo(...a)} onStart={keep => latest_.current.startNew(keep)}
+      <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} setScript={setScript} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={(...a) => latest_.current.generateVideo(...a)} onStart={keep => latest_.current.startNew(keep)}
         onFail={id => latest_.current.openProject(id, false)} onTitle={name => latest_.current.setTitle(name)} />
       <Projects visible={tab === 'Projects'} currentId={projectId} onOpen={id => (id === projectId ? Promise.resolve() : openProject(id)).then(() => setTab('Media'))} onNew={newProject}
         onSaveCurrent={async () => { await archive(); }} onRenamed={setTitle}

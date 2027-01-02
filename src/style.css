@@ -225,3 +225,4 @@ nav button:hover svg { animation: hop .45s ease; scale: 1.25; } nav button:activ
 .left .media .item small { flex-shrink: 0; }
 .left .media .item em { top: auto; bottom: 24px; right: 7px; }
 .left .media.chosen .item { border-color: #fff; }
+.create > .row { flex-wrap: wrap; } .board textarea { border-radius: 8px; } .board label { font-size: 12px; color: var(--dim); } .board .row input { min-width: 0; }

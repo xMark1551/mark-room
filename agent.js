@@ -20,8 +20,8 @@ const TOOLS = [
   tool('set_script', 'Save a story with characters and scenes (storyboard).', { title: str,
     characters: { type: 'array', items: { type: 'object', properties: { name: str, description: str } } },
     scenes: { type: 'array', items: { type: 'object', properties: { duration: num, narration: str, dialogue: str, visual: str, camera: str, animation: str, music: str, sfx: str, prompt: str, svg: str, image: str } } } }, ['title', 'scenes']),
-  tool('animate_scene', 'Give a scene moving animation. code is the body of a JavaScript function (ctx, t, W, H, d) that draws one frame on a 2D canvas at t seconds of a d second scene. Returns an error to fix if it fails.',
-    { index: num, code: str }, ['index', 'code']),
+  tool('animate_scenes', 'Draw scenes. Returns the scenes that failed, with their errors.',
+    { scenes: { type: 'array', items: { type: 'object', properties: { index: num, code: str }, required: ['index', 'code'] } } }, ['scenes']),
   tool('add_music', 'Compose the background music for the whole video. chords are one bar each, such as ["C","Am","F","G"]. melody is MIDI note numbers, half a beat each, 0 is a rest.',
     { bpm: num, chords: { type: 'array', items: str }, melody: { type: 'array', items: num } }, ['bpm', 'chords', 'melody']),
   tool('add_sfx', 'Place all sound effects in one call. at is seconds from the start of the video. type: pop, click, ding, boing, whoosh, impact, explosion, footstep, rise, fail.',
@@ -41,7 +41,7 @@ function runInApp(name, args) {
   const id = crypto.randomUUID();
   window.webContents.send('agent:call', { id, name, args });
   return new Promise((ok, fail) => {
-    const timer = setTimeout(() => { waiting.delete(id); fail(new Error('Mark Room did not answer.')); }, 30000);
+    const timer = setTimeout(() => { waiting.delete(id); fail(new Error('Mark Room did not answer.')); }, 180000);
     waiting.set(id, r => { clearTimeout(timer); r.error ? fail(new Error(r.error)) : ok(r.result); });
   });
 }

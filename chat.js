@@ -67,14 +67,15 @@ const info = {
 };
 
 const send = {
-  async claude(text, model) {
+  async claude(text, model, effort) {
     const config = path.join(app.getPath('userData'), 'markroom-mcp.json');
     fs.writeFileSync(config, JSON.stringify({ mcpServers: { markroom: { command: 'node', args: [path.join(__dirname, 'mcp.js')] } } }));
     // Only Mark Room's tools are available: no shell, file or web access
-    const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--mcp-config', config, '--allowedTools', 'mcp__markroom'];
+    const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--mcp-config', config, '--allowedTools', 'mcp__markroom', '--system-prompt', INTRO];
+    if (effort && !/haiku/.test(model)) args.push('--effort', effort);
     if (model) args.push('--model', model);
     if (sessions.claude) args.push('--resume', sessions.claude);
-    Object.assign(running, run('claude', args, sessions.claude ? text : `${INTRO}\n\n${text}`));
+    Object.assign(running, run('claude', args, text));
     const { out, err } = await running.done;
     let reply;
     try { reply = JSON.parse(out); } catch { throw new Error(err.trim().slice(0, 300) || 'Claude Code gave no reply.'); }
@@ -82,13 +83,14 @@ const send = {
     if (/^[\w-]+$/.test(reply.session_id)) sessions.claude = reply.session_id;
     return reply.result;
   },
-  async codex(text, model) {
+  async codex(text, model, effort) {
     const bridge = path.join(__dirname, 'mcp.js');
     const args = ['exec', ...(sessions.codex ? ['resume'] : []), '--json', '--skip-git-repo-check',
       // No shell, read-only sandbox; only Mark Room's tools are approved
       '-c', "sandbox_mode='read-only'", '-c', 'features.shell_tool=false', '-c', 'features.unified_exec=false',
       '-c', "mcp_servers.markroom.command='node'", '-c', `mcp_servers.markroom.args=['${bridge}']`,
       '-c', "mcp_servers.markroom.default_tools_approval_mode='approve'"];
+    if (effort) args.push('-c', `model_reasoning_effort='${effort}'`);
     if (model) args.push('-m', model);
     if (sessions.codex) args.push(sessions.codex);
     args.push('-');
@@ -137,12 +139,13 @@ const known = provider => { if (!Object.hasOwn(send, provider)) throw new Error(
 ipcMain.handle('chat:info', async (_, provider) => {
   try { return await info[known(provider)](); } catch (e) { return { connected: false, models: [], error: e.message }; }
 });
-ipcMain.handle('chat:send', async (_, { provider, text, model }) => {
+ipcMain.handle('chat:send', async (_, { provider, text, model, effort }) => {
+  if (effort && !['low', 'medium', 'high'].includes(effort)) throw new Error('Unknown effort.');
   if (running) throw new Error('The assistant is still working.');
   if (model && !/^[\w.-]+$/.test(model)) throw new Error('Unknown model.');
   await agent.start();
   running = { abort: new AbortController() };
-  try { return await send[known(provider)](String(text), model); }
+  try { return await send[known(provider)](String(text), model, effort); }
   catch (e) { throw running.cancelled ? new Error('Stopped.') : e; }
   finally { running = null; }
 });

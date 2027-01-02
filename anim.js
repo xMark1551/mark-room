@@ -22,9 +22,10 @@ async function withStage({ code, size: [W, H] }, use) {
   try {
     await win.loadURL(`data:text/html,<canvas width=${W} height=${H}></canvas>`);
     win.webContents.on('will-navigate', e => e.preventDefault());
+    await run(fs.readFileSync(path.join(__dirname, 'kit.js'), 'utf8') + ';0');
     const error = await run(`try {
-      const draw = new Function('ctx', 't', 'W', 'H', 'd', ${JSON.stringify(code)}), canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
-      window.frame = (t, d) => { ctx.reset(); draw(ctx, t, canvas.width, canvas.height, d); return canvas.toDataURL('image/jpeg', 0.92); };
+      const draw = new Function('ctx', 't', 'W', 'H', 'd', 'k', ${JSON.stringify(code)}), canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+      window.frame = (t, d) => { ctx.reset(); draw(ctx, t, canvas.width, canvas.height, d, makeKit(ctx, t, canvas.width, canvas.height)); return canvas.toDataURL('image/jpeg', 0.92); };
       ''; } catch (e) { e.message; }`);
     if (error) throw new Error(error);
     return await use((t, d) => run(`window.frame(${t}, ${d})`).then(url => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')));
