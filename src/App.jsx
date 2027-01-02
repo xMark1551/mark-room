@@ -27,8 +27,10 @@ export default function App() {
   const [saved] = useState(load);
   const [p, setP] = useState({ clips: saved.clips ?? [], captions: saved.captions ?? [],
     audio: saved.audio ?? (saved.music ? [{ ...saved.music, id: 'music', track: 'music', at: 0, start: 0, length: 60, volume: 0.25, loop: true }] : []),
-    muted: saved.muted ?? {}, library: saved.library ?? saved.clips ?? [] });
-  const { clips, captions, audio, muted, library } = p;
+    muted: saved.muted ?? {}, folders: saved.folders ?? [], library: saved.library ?? saved.clips ?? [] });
+  const { clips, captions, audio, muted, library, folders = [] } = p;
+  const [newFolder, setNewFolder] = useState('');
+  const [renaming, setRenaming] = useState(null);
   const [track, setTrack] = useState('sfx');
   const [sel, setSel] = useState(0);
   const [capSel, setCapSel] = useState(null);
@@ -336,7 +338,7 @@ export default function App() {
       return { ...old, clips: made, library: [...old.library, ...made], captions: captionsFor(plan.scenes) };
     });
   }
-  const newProject = () => { change({ clips: [], captions: [], audio: [], muted: {}, library: [] }); setSel(0); setTime(0); };
+  const newProject = () => { change({ clips: [], captions: [], audio: [], muted: {}, library: [], folders: [] }); setSel(0); setTime(0); };
 
   // Actions the connected Claude app may run; each argument is checked here
   const agent = useRef();
@@ -475,12 +477,32 @@ export default function App() {
   const icon = (Icon, label, action, cls = '') => <button className={'icon ' + cls} title={label} aria-label={label} onClick={action}><Icon size={17} /></button>;
   const media = library.map(f => f).filter(f => (tab === 'Audio' ? f.audio : true) && f.name.toLowerCase().includes(query.toLowerCase()));
   const card = (f, i) => (
-    <div key={i} className="media">
+    <div key={i} className="media" draggable onDragStart={e => e.dataTransfer.setData('text/media', f.path)}>
       <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(f.max).slice(3)}</em>}<small>{f.name}</small></button>
       <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
       <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
     </div>
   );
+  const folderNames = [...new Set([...folders, ...library.map(f => f.folder)].filter(Boolean))];
+  function addFolder() {
+    const name = newFolder.trim();
+    if (!name || folderNames.includes(name)) return setStatus(name ? 'That folder already exists.' : 'Type a folder name first.');
+    change({ folders: [...folders, name] }); setNewFolder('');
+  }
+  // Renaming to nothing removes the folder; its files stay in the library
+  function editFolder(from, to) {
+    setRenaming(null);
+    if (from === to || (to && folderNames.includes(to))) return to !== from && setStatus('That folder already exists.');
+    change({ folders: folderNames.map(n => n === from ? to : n).filter(Boolean),
+      library: library.map(f => f.folder === from ? { ...f, folder: to || undefined } : f) });
+  }
+  const dragged = e => library.find(f => f.path === e.dataTransfer.getData('text/media'));
+  function moveTo(e, folder) {
+    const item = dragged(e);
+    if (!item) return; // files from your computer are handled by the window
+    e.preventDefault(); e.stopPropagation();
+    if (item.folder !== folder) change({ folders: folderNames, library: library.map(f => f.path === item.path ? { ...f, folder } : f) });
+  }
   const RAIL = [['Create', Wand2], ['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Clapperboard], ['Assistant', Bot], ['Pipeline', ListChecks]];
 
   return (
@@ -502,19 +524,32 @@ export default function App() {
       </header>
       <nav>{RAIL.map(([name, Icon]) => <button key={name} className={tab === name ? 'on' : ''} onClick={() => setTab(name)}><Icon size={19} />{name}</button>)}</nav>
       <Create visible={tab === 'Create'} ratio={ratio} setRatio={setRatio} script={script} openEditor={() => setTab('Media')} onImport={importMedia} onGenerate={generateVideo} />
-      <section className="left">
+      <section className="left" onDrop={e => moveTo(e, undefined)}>
         {(tab === 'Media' || tab === 'Audio') ? <>
           <h3>{tab === 'Audio' ? 'Audio' : 'Local Media'}</h3>
           <button className="drop" onClick={() => importMedia()}><Upload size={28} />Drag &amp; drop files here<small>or click to browse</small></button>
           <input type="search" placeholder="Search media…" aria-label="Search media" value={query} onChange={e => setQuery(e.target.value)} />
           {tab === 'Audio' && <label>Add sounds to<select value={track} onChange={e => setTrack(e.target.value)}><option value="sfx">Effects track</option><option value="music">Music track</option><option value="voice">Voice track</option></select></label>}
-          {/* One folder for each generated video or ZIP, then everything else */}
-          {[...new Set(media.map(f => f.folder).filter(Boolean))].reverse().map(folder => {
+          <div className="row">
+            <input aria-label="New folder name" placeholder="New folder name" value={newFolder} onChange={e => setNewFolder(e.target.value)} onKeyDown={e => e.key === 'Enter' && addFolder()} />
+            <button onClick={addFolder}>+ Folder</button>
+          </div>
+          {[...folderNames].reverse().map(folder => {
             const inside = media.filter(f => f.folder === folder);
+            if (query && !inside.length) return null;
             return (
-              <details key={folder} className="folder" open={query ? true : undefined}>
-                <summary>📁 {folder} ({inside.length})</summary>
+              <details key={folder} className="folder" open={query ? true : undefined} onDrop={e => moveTo(e, folder)}>
+                <summary>
+                  {renaming === folder
+                    ? <input autoFocus aria-label="Folder name" defaultValue={folder} onClick={e => e.preventDefault()}
+                        onBlur={e => editFolder(folder, e.target.value.trim() || folder)}
+                        onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === ' ') e.stopPropagation(); }} />
+                    : <span>📁 {folder} ({inside.length})</span>}
+                  <button title="Rename folder" onClick={e => { e.preventDefault(); setRenaming(folder); }}>✎</button>
+                  <button title="Delete folder, keep its files" onClick={e => { e.preventDefault(); editFolder(folder, ''); }}>✕</button>
+                </summary>
                 <div className="grid">{inside.map(card)}</div>
+                {!inside.length && <small>Drag clips here</small>}
               </details>
             );
           })}
@@ -596,7 +631,7 @@ export default function App() {
           {slider('brightness', 'Brightness', -0.5, 0.5, 0.05, 0)}{slider('contrast', 'Contrast', 0.5, 1.5, 0.05, 1)}{slider('saturation', 'Saturation', 0, 2, 0.05, 1)}
         </>}
       </section>
-      <footer>
+      <footer onDrop={e => { const item = dragged(e); if (item) { e.preventDefault(); e.stopPropagation(); use(item); } }}>
         <div className="tools">
           {icon(Undo2, 'Undo', undo)}{icon(Redo2, 'Redo', redo)}
           {icon(Scissors, 'Split at playhead (S)', split)}

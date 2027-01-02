@@ -95,3 +95,6 @@ body { font-size: 14px; font-weight: 500; }
 .folder > summary { cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .folder > div.grid { position: static; display: grid; background: none; min-width: 0; padding-top: 6px; white-space: normal; }
 .left > .grid:empty { display: none; }
+.folder { border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.folder > summary { display: flex; align-items: center; gap: 4px; } .folder > summary > span, .folder > summary > input { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.folder > summary button { padding: 1px 7px; } .media { cursor: grab; } .media img { -webkit-user-drag: none; }
