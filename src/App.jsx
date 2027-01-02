@@ -3,6 +3,7 @@ import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
+import ClaudeLink from './ClaudeLink.jsx';
 import Studio from './Studio.jsx';
 import { drawCaption, duration } from './media.js';
 
@@ -307,6 +308,59 @@ export default function App() {
   }
   const newProject = () => { change({ clips: [], captions: [], audio: [], muted: {}, library: [] }); setSel(0); setTime(0); };
 
+  // Actions the connected Claude app may run; each argument is checked here
+  const agent = useRef();
+  agent.current = async (name, a) => {
+    const n = (v, min, max) => { if (!Number.isFinite(v)) throw new Error('Expected a number'); return Math.min(max, Math.max(min, v)); };
+    const find = (wantAudio) => {
+      const f = library.find(x => x.name === a.name && !!x.audio === wantAudio);
+      if (!f) throw new Error(`Not in the library: ${a.name}. Ask the user to import it.`);
+      return f;
+    };
+    if (name === 'get_project') return { clips: clips.map((c, index) => ({ index, name: c.name, start: startOf(index), length: len(c) })),
+      captions: captions.map(({ text, from, to }) => ({ text, from, to })), audio: audio.map(x => ({ name: x.name, track: x.track, at: x.at })),
+      library: library.map(f => ({ name: f.name, type: f.audio ? 'audio' : f.image ? 'picture' : 'video' })), script, exported };
+    if (name === 'set_script') {
+      if (!Array.isArray(a.scenes) || !a.scenes.length) throw new Error('scenes is empty');
+      setScript({ title: String(a.title), characters: a.characters ?? [], scenes: a.scenes.map(s => ({ ...s, duration: n(s.duration ?? 5, 1, 600) })) });
+    } else if (name === 'captions_from_script') {
+      if (!script) throw new Error('No script yet');
+      addSubtitles(script.scenes);
+    } else if (name === 'add_clip') {
+      const f = find(false), max = f.image ? Infinity : await duration(f.url);
+      if (!max) throw new Error('That file cannot be played');
+      setClips([...clips, { ...f, ...DEFAULTS, start: 0, max, length: f.image ? 3 : max }], clips.length);
+    } else if (name === 'edit_clip') {
+      const c = clips[a.index];
+      if (!c) throw new Error('No clip at that index');
+      const next = { ...c };
+      for (const [key, min, max] of [['scale', 0.2, 2], ['x', -1080, 1080], ['y', -1920, 1920], ['speed', 0.5, 2], ['volume', 0, 2]]) if (a[key] !== undefined) next[key] = n(a[key], min, max);
+      if (a.length !== undefined) next.length = n(a.length, 0.2, c.image ? 600 : c.max - c.start);
+      if (['none', 'gray', 'sepia'].includes(a.filter)) next.filter = a.filter;
+      if (typeof a.fade === 'boolean') next.fade = a.fade;
+      const list = clips.toSpliced(a.index, 1);
+      list.splice(a.move_to === undefined ? a.index : Math.round(n(a.move_to, 0, list.length)), 0, next);
+      setClips(list);
+    } else if (name === 'add_text') {
+      const from = n(a.from, 0, 36000);
+      change({ captions: [...captions, { id: crypto.randomUUID(), text: String(a.text), from, to: n(a.to, from + 0.2, 36000) }] });
+    } else if (name === 'add_sound') {
+      const f = find(true), length = f.max ?? await duration(f.url);
+      if (!['voice', 'music', 'sfx'].includes(a.track)) throw new Error('Unknown track');
+      addAudio({ path: f.path, url: f.url, name: f.name, track: a.track, at: n(a.at, 0, 36000), start: 0, length, max: length });
+    } else if (name === 'export_video') {
+      if (busy) throw new Error('Mark Room is busy');
+      if (!clips.length) throw new Error('The timeline is empty');
+      exportVideo();
+      return 'Save window opened. Wait for the user, then check "exported" in get_project.';
+    }
+    return 'Done';
+  };
+  useEffect(() => window.api.onAgent(async ({ id, name, args }) => {
+    try { window.api.agentResult({ id, result: await agent.current(name, args) }); }
+    catch (e) { window.api.agentResult({ id, error: e.message }); }
+  }), []);
+
   async function exportVideo() {
     if (!clips.length) return setStatus('Add a clip before exporting');
     const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 });
@@ -411,7 +465,7 @@ export default function App() {
         ))}
         {tab === 'Script' && <Script script={script} setScript={setScript} />}
         <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
-        <div className="fill" hidden={tab !== 'Assistant'}><Assistant script={script} setScript={setScript} /></div>
+        <div className="fill" hidden={tab !== 'Assistant'}><ClaudeLink /><Assistant script={script} setScript={setScript} /></div>
       </section>
       <main>
         <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing} volume={volume}

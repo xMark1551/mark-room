@@ -10,6 +10,13 @@ contextBridge.exposeInMainWorld('api', {
   },
   splitStems: clip => ipcRenderer.invoke('splitStems', clip),
   levels: file => ipcRenderer.invoke('levels', file),
+  agent: (action, on) => ipcRenderer.invoke(action === 'toggle' ? 'agent:toggle' : 'agent:status', on),
+  onAgent: fn => {
+    const listener = (_, call) => fn(call);
+    ipcRenderer.on('agent:call', listener);
+    return () => ipcRenderer.removeListener('agent:call', listener);
+  },
+  agentResult: reply => ipcRenderer.send('agent:result', reply),
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),
