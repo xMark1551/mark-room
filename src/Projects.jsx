@@ -27,7 +27,7 @@ export default function Projects({ visible, currentId, onOpen, onNew, onSaveCurr
       <input type="search" aria-label="Search projects" placeholder="Search projects…" value={query} onChange={e => setQuery(e.target.value)} />
       {error && <p role="alert">{error}</p>}
       {!list.length && <p>No saved projects yet.</p>}
-      {list.filter(x => x.name.toLowerCase().includes(query.toLowerCase())).map(x => (
+      <div className="boxes">{list.filter(x => x.name.toLowerCase().includes(query.toLowerCase())).map(x => (
         <article key={x.id} className="project">
           <button className="cover" title={`Edit ${x.name}`} onClick={() => onOpen(x.id)}>
             {!x.cover ? <Film size={28} /> : x.cover.image ? <img src={x.cover.url} alt="" /> : <video src={x.cover.url + '#t=1'} muted preload="metadata" />}
@@ -39,14 +39,14 @@ export default function Projects({ visible, currentId, onOpen, onNew, onSaveCurr
               : <h3>{x.name}{x.id === currentId ? ' (open now)' : ''}</h3>}
             <small>{new Date(x.updated).toLocaleString()} · {x.clips} clips · {x.ratio}</small>
             <span className="actions">
-              <button className="primary" onClick={() => onOpen(x.id)}><Pencil size={15} /> Edit</button>
-              <button onClick={() => setRenaming(x.id)}><Type size={15} /> Rename</button>
-              <button onClick={() => run(() => window.api.projects('duplicate', x.id))}><Copy size={15} /> Duplicate</button>
-              <button onClick={() => remove(x)}><Trash2 size={15} /> Delete</button>
+              <button title="Edit" aria-label="Edit" className="primary" onClick={() => onOpen(x.id)}><Pencil size={16} /></button>
+              <button title="Rename" aria-label="Rename" onClick={() => setRenaming(x.id)}><Type size={16} /></button>
+              <button title="Duplicate" aria-label="Duplicate" onClick={() => run(() => window.api.projects('duplicate', x.id))}><Copy size={16} /></button>
+              <button title="Delete" aria-label="Delete" onClick={() => remove(x)}><Trash2 size={16} /></button>
             </span>
           </div>
         </article>
-      ))}
+      ))}</div>
     </div>
   );
 }
