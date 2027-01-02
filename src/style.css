@@ -121,9 +121,8 @@ body { font-size: 14px; font-weight: 500; }
 .composer:focus-within { border-color: var(--accent); }
 .composer > textarea { background: none; border: 0; outline: 0; font-size: 17px; padding: 6px; }
 .composer .options { align-items: center; gap: 8px; }
-.composer select, .composer .secs, .composer .plus, .composer .create-button { height: 38px; box-sizing: border-box; }
+.composer select, .composer .plus, .composer .create-button { height: 38px; box-sizing: border-box; }
 .composer select { max-width: 220px; background: var(--panel); }
 .plus { display: flex; align-items: center; justify-content: center; width: 38px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
 .plus:hover { filter: brightness(1.3); }
-.secs { display: flex; align-items: center; gap: 4px; color: var(--dim); } .composer .secs input { width: 70px; height: 100%; background: var(--panel); }
 .composer .create-button { padding: 0 22px; font-size: 15px; }
