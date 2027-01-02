@@ -208,3 +208,12 @@ nav button:hover svg { animation: hop .45s ease; scale: 1.25; } nav button:activ
 @keyframes hop { 30% { translate: 0 -5px; rotate: -10deg; } 60% { translate: 0 1px; rotate: 7deg; } }
 @media (prefers-reduced-motion: reduce) { nav button:hover svg { animation: none; } }
 .tracks { grid-template-columns: 126px 1fr; } .tracks .name svg { flex-shrink: 0; } .lane { background: #1d1d20; } .track-hint { left: 132px; }
+
+/* Square timeline blocks with thin trim edges */
+.lane, .lane button, .lane .video, .lane.sound .music { border-radius: 3px; }
+.lane .text { padding: 0 6px; font-weight: 600; }
+.lane .video { padding: 0 6px 0 4px; gap: 8px; }
+.lane u { width: 8px; background: transparent; }
+.lane u::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #fff3; }
+.lane u:last-of-type::after { left: auto; right: 0; }
+.lane button:hover u::after, .lane .on u::after { width: 4px; background: #fffc; }
