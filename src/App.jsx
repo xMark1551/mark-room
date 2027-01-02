@@ -321,9 +321,10 @@ export default function App() {
     for (const [i, scene] of plan.scenes.entries()) {
       report(`Rendering scene ${i + 1} of ${plan.scenes.length}…`);
       const picture = scene.image && library.find(f => f.image && f.name === scene.image);
-      if (!picture && !scene.svg) throw new Error(`Scene ${i + 1} has no picture. Click Create again.`);
-      const file = await window.api.renderScene({ seconds: scene.duration, size, camera: scene.camera, name: `Scene ${i + 1}`,
-        ...(picture ? { image: picture.path } : { png: await svgToPng(scene.svg, size, i) }) });
+      if (!scene.code && !picture && !scene.svg) throw new Error(`Scene ${i + 1} has no picture. Click Create again.`);
+      const job = { seconds: scene.duration, size, camera: scene.camera, name: `Scene ${i + 1}` };
+      const file = scene.code ? await window.api.animRender({ ...job, code: scene.code })
+        : await window.api.renderScene({ ...job, ...(picture ? { image: picture.path } : { png: await svgToPng(scene.svg, size, i) }) });
       const max = await duration(file.url);
       if (!max) throw new Error(`Scene ${i + 1} did not render.`);
       made.push({ ...file, ...DEFAULTS, start: 0, max, length: max });
@@ -352,6 +353,13 @@ export default function App() {
     if (name === 'view_media') {
       const f = find(false);
       return { viewPath: f.path, at: f.image ? 0 : n(a.at ?? 0, 0, 36000) };
+    }
+    if (name === 'animate_scene') {
+      const scene = script?.scenes[a.index];
+      if (!scene) throw new Error('No scene at that index. Call set_script first.');
+      await window.api.animCheck({ code: a.code, size, seconds: scene.duration });
+      setScript(s => ({ ...s, scenes: s.scenes.map((x, i) => i === a.index ? { ...x, code: a.code } : x) }));
+      return 'Done';
     }
     if (name === 'set_script') {
       if (!Array.isArray(a.scenes) || !a.scenes.length) throw new Error('scenes is empty');

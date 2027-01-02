@@ -20,6 +20,8 @@ const TOOLS = [
   tool('set_script', 'Save a story with characters and scenes (storyboard).', { title: str,
     characters: { type: 'array', items: { type: 'object', properties: { name: str, description: str } } },
     scenes: { type: 'array', items: { type: 'object', properties: { duration: num, narration: str, dialogue: str, visual: str, camera: str, animation: str, music: str, sfx: str, prompt: str, svg: str, image: str } } } }, ['title', 'scenes']),
+  tool('animate_scene', 'Give a scene moving animation. code is the body of a JavaScript function (ctx, t, W, H, d) that draws one frame on a 2D canvas at t seconds of a d second scene. Returns an error to fix if it fails.',
+    { index: num, code: str }, ['index', 'code']),
   tool('captions_from_script', 'Replace all captions with the script narration.'),
   tool('add_clip', 'Add a picture or video from the library to the end of the timeline.', { name: str }, ['name']),
   tool('edit_clip', 'Change a timeline clip. index starts at 0. x and y are pixels on a 1080x1920 frame (camera framing).',
@@ -30,7 +32,7 @@ const TOOLS = [
 ];
 
 function runInApp(name, args) {
-  const window = BrowserWindow.getAllWindows()[0];
+  const window = BrowserWindow.getAllWindows().find(w => !w.isStage);
   if (!window) throw new Error('Mark Room has no open window.');
   const id = crypto.randomUUID();
   window.webContents.send('agent:call', { id, name, args });

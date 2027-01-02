@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('api', {
   chat: (action, arg) => ipcRenderer.invoke(`chat:${['send', 'stop', 'new', 'connect'].find(a => a === action) ?? 'info'}`, arg),
   skills: (action, id) => ipcRenderer.invoke(`skills:${['import', 'remove'].find(a => a === action) ?? 'list'}`, id),
   renderScene: scene => ipcRenderer.invoke('render:scene', scene),
+  animCheck: scene => ipcRenderer.invoke('anim:check', scene),
+  animRender: scene => ipcRenderer.invoke('anim:render', scene),
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),
