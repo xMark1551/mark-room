@@ -512,7 +512,7 @@ export default function App() {
     <div key={i} data-path={f.path} className={chosen.includes(f.path) ? 'media chosen' : 'media'} draggable
       onDragStart={e => e.dataTransfer.setData('text/media', JSON.stringify(chosen.includes(f.path) ? chosen : [f.path]))}
       onClickCapture={e => { if (e.ctrlKey || e.metaKey || e.shiftKey) { e.stopPropagation(); toggle(f.path); } else setChosen([]); }}>
-      <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(f.max).slice(3)}</em>}<small>{f.name}</small></button>
+      <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(Math.ceil(f.max)).slice(3)}</em>}<small>{f.name}</small></button>
       <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
       <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
     </div>
