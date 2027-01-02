@@ -327,7 +327,7 @@ export default function App() {
         : await window.api.renderScene({ ...job, ...(picture ? { image: picture.path } : { png: await svgToPng(scene.svg, size, i) }) });
       const max = await duration(file.url);
       if (!max) throw new Error(`Scene ${i + 1} did not render.`);
-      made.push({ ...file, ...DEFAULTS, start: 0, max, length: max });
+      made.push({ ...file, ...DEFAULTS, start: 0, max, length: max, folder: plan.title || 'Untitled video' });
     }
     // The new video replaces the timeline; Ctrl+Z brings the old one back
     setPlaying(false); setSel(0); setTime(0); setCapSel(null);
@@ -375,7 +375,7 @@ export default function App() {
       setP(old => {
         record(old);
         return { ...old, audio: [...old.audio.filter(x => !(x.generated && x.track === (isMusic ? 'music' : 'sfx'))), ...made],
-          library: [...old.library, ...Object.values(files)] };
+          library: [...old.library, ...Object.values(files).map(f => ({ ...f, folder: script.title || 'Untitled video' }))] };
       });
       return 'Done';
     }
@@ -474,6 +474,13 @@ export default function App() {
   );
   const icon = (Icon, label, action, cls = '') => <button className={'icon ' + cls} title={label} aria-label={label} onClick={action}><Icon size={17} /></button>;
   const media = library.map(f => f).filter(f => (tab === 'Audio' ? f.audio : true) && f.name.toLowerCase().includes(query.toLowerCase()));
+  const card = (f, i) => (
+    <div key={i} className="media">
+      <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(f.max).slice(3)}</em>}<small>{f.name}</small></button>
+      <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
+      <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
+    </div>
+  );
   const RAIL = [['Create', Wand2], ['Media', Film], ['Text', Type], ['Audio', Music], ['Effects', Sparkles], ['Script', FileText], ['AI Video', Clapperboard], ['Assistant', Bot], ['Pipeline', ListChecks]];
 
   return (
@@ -501,13 +508,17 @@ export default function App() {
           <button className="drop" onClick={() => importMedia()}><Upload size={28} />Drag &amp; drop files here<small>or click to browse</small></button>
           <input type="search" placeholder="Search media…" aria-label="Search media" value={query} onChange={e => setQuery(e.target.value)} />
           {tab === 'Audio' && <label>Add sounds to<select value={track} onChange={e => setTrack(e.target.value)}><option value="sfx">Effects track</option><option value="music">Music track</option><option value="voice">Voice track</option></select></label>}
-          <div className="grid">{media.map((f, i) => (
-            <div key={i} className="media">
-              <button className="item" title={`Add ${f.name}`} onClick={() => use(f)}><Thumb f={f} />{!f.image && f.max && <em>{clock(f.max).slice(3)}</em>}<small>{f.name}</small></button>
-              <button title="Remove from library only" onClick={() => removeMedia(f, false)}>✕</button>
-              <button title="Remove from project and timeline" onClick={() => removeMedia(f, true)}>🗑</button>
-            </div>
-          ))}</div>
+          {/* One folder for each generated video or ZIP, then everything else */}
+          {[...new Set(media.map(f => f.folder).filter(Boolean))].reverse().map(folder => {
+            const inside = media.filter(f => f.folder === folder);
+            return (
+              <details key={folder} className="folder" open={query ? true : undefined}>
+                <summary>📁 {folder} ({inside.length})</summary>
+                <div className="grid">{inside.map(card)}</div>
+              </details>
+            );
+          })}
+          <div className="grid">{media.filter(f => !f.folder).map(card)}</div>
         </> : <h3>{tab}</h3>}
         {tab === 'Text' && <>
           <textarea rows="3" aria-label="Text to add" placeholder="Type your text" value={text} onChange={e => setText(e.target.value)} />

@@ -50,7 +50,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       const zips = [], unpacked = [];
       for (const zip of all.filter(isZip)) {
         const found = await window.api.unzip(zip);
-        unpacked.push(...found.media); skipped += found.skipped;
+        unpacked.push(...found.media.map(f => ({ ...f, folder: zip.name }))); skipped += found.skipped;
         zips.push({ name: zip.name, items: [...found.media.map(f => ({ name: f.name, audio: f.audio })), ...found.docs] });
       }
       if (media.length + unpacked.length) await onImport([...media, ...unpacked]);

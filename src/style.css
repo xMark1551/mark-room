@@ -92,3 +92,6 @@ body { font-size: 14px; font-weight: 500; }
 .upload { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
 .board article img { width: 100%; height: 100%; display: block; }
 .options .check { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; } .options .check input { display: inline; width: auto; }
+.folder > summary { cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.folder > div.grid { position: static; display: grid; background: none; min-width: 0; padding-top: 6px; white-space: normal; }
+.left > .grid:empty { display: none; }
