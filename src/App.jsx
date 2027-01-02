@@ -3,7 +3,6 @@ import { Home, Undo2, Redo2, Save, Upload, Film, Type, Music, Sparkles, FileText
 import Preview from './Preview.jsx';
 import Script from './Script.jsx';
 import Assistant from './Assistant.jsx';
-import ClaudeLink from './ClaudeLink.jsx';
 import Studio from './Studio.jsx';
 import { drawCaption, duration } from './media.js';
 
@@ -465,7 +464,7 @@ export default function App() {
         ))}
         {tab === 'Script' && <Script script={script} setScript={setScript} />}
         <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
-        <div className="fill" hidden={tab !== 'Assistant'}><ClaudeLink /><Assistant script={script} setScript={setScript} /></div>
+        <div className="fill" hidden={tab !== 'Assistant'}><Assistant /></div>
       </section>
       <main>
         <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing} volume={volume}

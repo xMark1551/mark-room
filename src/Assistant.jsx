@@ -1,64 +1,41 @@
 import { useEffect, useState } from 'react';
 
 const load = () => { try { return JSON.parse(localStorage.getItem('cutroom-chat')) || []; } catch { return []; } };
-const TYPES = ['TikTok / Reels', 'YouTube', 'Educational', 'Documentary', 'Animated story', 'Cinematic', 'Explainer', 'Commercial'];
 
-export default function Assistant({ script, setScript }) {
+export default function Assistant() {
   const [chat, setChat] = useState(load);
-  const [ai, setAi] = useState(null);
-  const [key, setKey] = useState('');
-  const [note, setNote] = useState('');
   const [text, setText] = useState('');
-  const [form, setForm] = useState({ type: TYPES[0], seconds: 60, language: 'English' });
-  const [proposal, setProposal] = useState(null);
+  const [state, setState] = useState('Checking…');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { window.api.aiSettings().then(setAi); }, []);
+  const check = () => window.api.claude('status').then(setState);
+  // Recheck when the window regains focus, such as after signing in
+  useEffect(() => { check(); window.addEventListener('focus', check); return () => window.removeEventListener('focus', check); }, []);
   useEffect(() => { try { localStorage.setItem('cutroom-chat', JSON.stringify(chat.slice(-50))); } catch {} }, [chat]);
   const say = (who, message) => setChat(c => [...c, { who, message }]);
 
-  async function saveAi() {
-    try {
-      setAi(await window.api.aiSave({ provider: ai.provider, model: ai.models[ai.provider], key }));
-      setKey(''); setNote('Settings saved');
-    } catch (e) { setNote(e.message); }
-  }
-  async function send(fresh) {
+  async function send() {
     const message = text.trim();
-    if (!message) return;
+    if (!message || busy) return;
     setText(''); say('You', message); setBusy(true);
-    try {
-      const current = !fresh && script;
-      const next = await window.api.aiScript(current ? { ...form, instruction: message, currentScript: script } : { ...form, idea: message });
-      setProposal(next);
-      say('AI', `“${next.title}”, ${next.scenes.length} scenes. ` + next.scenes.map((s, i) => `${i + 1}. ${s.narration || s.visual}`).join(' '));
-    } catch (e) { say('Error', e.message); setText(message); }
+    try { say('Claude', await window.api.claude('send', message)); }
+    catch (e) { say('Error', e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); setText(message); check(); }
     setBusy(false);
+  }
+  async function connect() {
+    try { await window.api.agent('open'); } catch (e) { say('Error', e.message); }
   }
 
   return (
     <div className="assistant">
-      {ai && <details>
-        <summary>AI: {ai.provider} · {ai.provider !== 'ollama' && !ai.hasKey[ai.provider] ? 'no key' : 'set'}</summary>
-        <select aria-label="Provider" value={ai.provider} onChange={e => setAi({ ...ai, provider: e.target.value })}>
-          <option value="claude">Claude</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="ollama">Ollama (local)</option>
-        </select>
-        <input aria-label="Model" placeholder="Model name" value={ai.models[ai.provider]} onChange={e => setAi({ ...ai, models: { ...ai.models, [ai.provider]: e.target.value } })} />
-        {ai.provider !== 'ollama' && <input type="password" aria-label="API key" value={key} onChange={e => setKey(e.target.value)} placeholder={ai.hasKey[ai.provider] ? 'Key saved' : 'API key'} />}
-        <button onClick={saveAi}>Save settings</button>
-        <small>{note}</small>
-      </details>}
+      <small role="status">Claude: {state}</small>
+      {state !== 'Connected' && <div className="row"><button className="primary" onClick={connect}>Connect Claude account</button><button onClick={check}>Check again</button></div>}
+      <div className="chat">{chat.map((m, i) => <p key={i} style={{ whiteSpace: 'pre-wrap' }}><b>{m.who}</b><br />{m.message}</p>)}{busy && <p role="status">Claude is working…</p>}</div>
+      <textarea rows="3" aria-label="Message" placeholder="Ask Claude to write a script or edit the timeline" value={text} onChange={e => setText(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
       <div className="row">
-        <select aria-label="Video type" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{TYPES.map(o => <option key={o}>{o}</option>)}</select>
-        <input type="number" aria-label="Length in seconds" title="Seconds" value={form.seconds} onChange={e => setForm({ ...form, seconds: +e.target.value })} />
-        <input aria-label="Language" value={form.language} onChange={e => setForm({ ...form, language: e.target.value })} />
-      </div>
-      <div className="chat">{chat.map((m, i) => <p key={i}><b>{m.who}</b><br />{m.message}</p>)}{busy && <p role="status">Writing…</p>}</div>
-      {proposal && <button className="primary" onClick={() => { setScript(proposal); setProposal(null); }}>Apply changes to script</button>}
-      <textarea rows="3" aria-label="Message" value={text} onChange={e => setText(e.target.value)} placeholder={script ? 'Ask for a change to the script' : 'Describe your video'} />
-      <div className="row">
-        <button disabled={busy} onClick={() => send(true)}>Generate new script</button>
-        <button className="primary" disabled={busy || !script} onClick={() => send(false)}>Rewrite script</button>
+        <button onClick={() => { window.api.claude('new'); setChat([]); }} disabled={busy}>New chat</button>
+        {busy ? <button onClick={() => window.api.claude('stop')}>Stop</button> : <button className="primary" disabled={state !== 'Connected'} onClick={send}>Send</button>}
       </div>
     </div>
   );

@@ -50,6 +50,8 @@ async function handle({ method, params }) {
 }
 
 function start() {
+  if (server) return Promise.resolve();
+  return new Promise(ready => {
   token = crypto.randomBytes(24).toString('hex');
   server = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.headers.authorization !== `Bearer ${token}`) return res.writeHead(403).end();
@@ -64,8 +66,10 @@ function start() {
         res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: await handle(message) }));
       } catch (e) { res.end(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: e.message } })); }
     });
-  }).listen(0, '127.0.0.1', () => fs.writeFileSync(LINK, JSON.stringify({ port: server.address().port, token }), { mode: 0o600 }));
+  }).listen(0, '127.0.0.1', () => { fs.writeFileSync(LINK, JSON.stringify({ port: server.address().port, token }), { mode: 0o600 }); ready(); });
+  });
 }
+module.exports = { start };
 function stop() {
   server?.close(); server = null; client = ''; lastSeen = 0; count = 0;
   fs.rmSync(LINK, { force: true });
@@ -76,13 +80,13 @@ ipcMain.handle('agent:toggle', (_, on) => { stop(); if (on) start(); return stat
 // Opens the official Claude Code in its own window. It handles sign-in itself, in the browser.
 ipcMain.handle('agent:open', async () => {
   if (process.platform !== 'win32') throw new Error('This button works on Windows only. Run "claude" in a terminal.');
-  if (!server) start();
+  await start();
   const file = path.join(app.getPath('userData'), 'open-claude.cmd');
   const bridge = path.join(__dirname, 'mcp.js').replace(/%/g, '%%');
   fs.writeFileSync(file, ['@echo off', 'chcp 65001 >nul',
     'where claude >nul 2>nul || (echo Claude Code is not installed yet. & pause & exit /b)',
     `call claude mcp add --scope user markroom -- node "${bridge}" >nul 2>nul`,
-    'call claude', 'pause'].join('\r\n'));
+    'call claude auth login', 'pause'].join('\r\n'));
   const error = await shell.openPath(file);
   if (error) throw new Error(error);
   return status();

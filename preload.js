@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('agent:call', listener);
   },
   agentResult: reply => ipcRenderer.send('agent:result', reply),
+  claude: (action, text) => ipcRenderer.invoke(`claude:${['send', 'stop', 'new'].find(a => a === action) ?? 'status'}`, text),
   export: project => ipcRenderer.invoke('export', project),
   aiSettings: () => ipcRenderer.invoke('ai:settings'),
   aiSave: settings => ipcRenderer.invoke('ai:save', settings),
