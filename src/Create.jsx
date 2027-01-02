@@ -35,14 +35,20 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
 
   // Pictures, video and audio go to the media library. Text files are read into the prompt.
   async function upload(list) {
-    const all = [...list], isText = f => /\.(txt|md)$/i.test(f.name);
+    const all = [...list], isText = f => /\.(txt|md|json|csv|srt)$/i.test(f.name), isZip = f => /\.zip$/i.test(f.name);
     try {
-      const media = await window.api.dropped(all.filter(f => !isText(f)));
-      if (media.length) await onImport(media);
+      setStatus('Reading files…');
+      const media = await window.api.dropped(all.filter(f => !isText(f) && !isZip(f)));
       const docs = await Promise.all(all.filter(f => isText(f) && f.size <= 50000).map(async f => ({ name: f.name, text: await f.text() })));
+      let skipped = all.filter(f => !isZip(f)).length - media.length - docs.length;
+      for (const zip of all.filter(isZip)) {
+        const found = await window.api.unzip(zip);
+        media.push(...found.media); docs.push(...found.docs); skipped += found.skipped;
+      }
+      if (media.length) await onImport(media);
       const added = [...media.map(f => ({ name: f.name, audio: f.audio })), ...docs];
       setFiles(old => [...old.filter(o => !added.some(a => a.name === o.name)), ...added]);
-      setStatus(added.length < all.length ? 'Some files were skipped: unsupported type, or text over 50 KB.' : '');
+      setStatus(`${added.length} files added.${skipped ? ` ${skipped} skipped: unsupported type or too large.` : ''}`);
     } catch (e) { setStatus(e.message); }
   }
 
@@ -58,7 +64,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       `Create a video plan. Aspect ratio ${ratio}, about ${seconds} seconds.`,
       'Call set_script with the title, characters and scenes (duration, narration, dialogue, visual, camera, animation, sfx, music, prompt), framed for that aspect ratio. Then call captions_from_script. Finish with a two-sentence summary.',
       ...files.map(f => f.text !== undefined ? `<reference file="${f.name}">\n${f.text}\n</reference>`
-        : `The user uploaded "${f.name}" to the library. Put it on the timeline with ${f.audio ? 'add_sound' : 'add_clip'} if it fits.`),
+        : `The user uploaded "${f.name}" to the library. ${f.audio ? 'You cannot hear it; judge by its name and use add_sound if it fits.' : 'Look at it with view_media before planning, then use add_clip if it fits.'}`),
       `Request: ${prompt}`
     ].join('\n\n');
     let result = 'Done';
@@ -80,7 +86,7 @@ export default function Create({ visible, ratio, setRatio, script, openEditor, o
       <textarea rows="5" aria-label="Video prompt" placeholder="A 2-minute funny cartoon about a lazy superhero who accidentally saves a city" value={prompt} onChange={e => setPrompt(e.target.value)} />
       <div className="uploads">
         <label className="upload"><Upload size={17} /> Upload files
-          <input type="file" multiple hidden accept=".mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.txt,.md"
+          <input type="file" multiple hidden accept=".mp4,.mov,.mkv,.webm,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.txt,.md,.json,.csv,.srt,.zip"
             onChange={e => { upload(e.target.files); e.target.value = ''; }} /></label>
         {files.map(f => <button key={f.name} title="Remove from this prompt" onClick={() => setFiles(files.filter(x => x !== f))}>{f.name} ✕</button>)}
         <small>or drop them here</small>

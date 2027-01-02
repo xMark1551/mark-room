@@ -116,16 +116,18 @@ const send = {
         sessions.gemini = contents;
         return content.parts.map(p => p.text ?? '').join('');
       }
-      const parts = [];
+      const parts = [], images = [];
       for (const call of calls) {
         let response;
         try {
           if (!agent.tools.some(t => t.name === call.name)) throw new Error('Unknown tool');
-          response = { result: await agent.runInApp(call.name, call.args ?? {}) };
+          const result = await agent.runInApp(call.name, call.args ?? {});
+          if (result?.viewPath) images.push({ inlineData: { mimeType: 'image/jpeg', data: await agent.look(result.viewPath, result.at) } });
+          response = { result: result?.viewPath ? 'The picture is attached.' : result };
         } catch (e) { response = { error: e.message }; }
         parts.push({ functionResponse: { id: call.id, name: call.name, response } });
       }
-      contents.push({ role: 'user', parts });
+      contents.push({ role: 'user', parts: [...parts, ...images] });
     }
     throw new Error('Gemini took too many steps. Try a smaller request.');
   }

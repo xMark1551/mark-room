@@ -324,6 +324,10 @@ export default function App() {
     if (name === 'get_project') return { clips: clips.map((c, index) => ({ index, name: c.name, start: startOf(index), length: len(c) })),
       captions: captions.map(({ text, from, to }) => ({ text, from, to })), audio: audio.map(x => ({ name: x.name, track: x.track, at: x.at })),
       library: library.map(f => ({ name: f.name, type: f.audio ? 'audio' : f.image ? 'picture' : 'video' })), script, exported };
+    if (name === 'view_media') {
+      const f = find(false);
+      return { viewPath: f.path, at: f.image ? 0 : n(a.at ?? 0, 0, 36000) };
+    }
     if (name === 'set_script') {
       if (!Array.isArray(a.scenes) || !a.scenes.length) throw new Error('scenes is empty');
       setScript({ title: String(a.title), characters: a.characters ?? [], scenes: a.scenes.map(s => ({ ...s, duration: n(s.duration ?? 5, 1, 600) })) });
