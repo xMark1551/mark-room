@@ -58,7 +58,9 @@ ipcMain.handle('claude:send', async (_, { text, model }) => {
     try { reply = JSON.parse(out); } catch { throw new Error(err.trim().slice(0, 300) || 'Claude Code gave no reply.'); }
     if (reply.is_error) throw new Error(reply.result || 'Claude could not answer.');
     if (/^[\w-]+$/.test(reply.session_id)) session = reply.session_id;
-    return reply.result;
+    // The model that wrote the most output is the one that answered
+    const used = Object.entries(reply.modelUsage ?? {}).sort((a, b) => b[1].outputTokens - a[1].outputTokens)[0]?.[0];
+    return { text: reply.result, model: used?.replace(/(-\d{8})?(\[.*\])?$/, '') };
   } finally { running = null; }
 });
 ipcMain.handle('claude:stop', () => { if (running) { running.cancelled = true; stop(running.child); } });
