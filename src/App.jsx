@@ -43,6 +43,7 @@ export default function App() {
   const [panels, setPanels] = useState({ library: true, properties: true });
   const players = useRef(new Map()), past = useRef([]), future = useRef([]), clipboard = useRef(null);
   const [zoom, setZoom] = useState(1);
+  const [assistant, setAssistant] = useState({ checking: true, label: 'AI' });
   const [volume, setVolume] = useState(1);
   const [query, setQuery] = useState('');
   const [title, setTitle] = useState(() => localStorage.getItem('cutroom-title') || 'Untitled Project');
@@ -425,6 +426,10 @@ export default function App() {
         <Menu name="File" items={[['New project', newProject], ['Import media', importMedia], ['Export MP4', exportVideo]]} />
         <input className="title" aria-label="Project name" value={title} onChange={e => setTitle(e.target.value)} />
         <span role="status">{status === 'My Project' ? '' : status}</span>
+        <button className="ai-status" title="Open the Assistant" onClick={() => setTab('Assistant')}>
+          <i className={assistant.active ? 'dot live' : assistant.checking ? 'dot wait' : 'dot'} />
+          {assistant.label}<small>{assistant.active ? 'Active' : assistant.checking ? 'Checking…' : 'Not connected'}</small>
+        </button>
         {icon(Undo2, 'Undo (Ctrl+Z)', undo)}{icon(Redo2, 'Redo (Ctrl+Y)', redo)}
         <button onClick={() => setStatus(save() ? 'Project saved' : 'Could not save')}><Save size={16} /> Save</button>
         <button className="primary" disabled={busy} onClick={exportVideo}><Upload size={16} /> Export</button>
@@ -464,7 +469,7 @@ export default function App() {
         ))}
         {tab === 'Script' && <Script script={script} setScript={setScript} />}
         <div hidden={tab !== 'AI Video'}><Studio script={script} setScript={setScript} onVideo={addGenerated} /></div>
-        <div className="fill" hidden={tab !== 'Assistant'}><Assistant /></div>
+        <div className="fill" hidden={tab !== 'Assistant'}><Assistant onStatus={setAssistant} /></div>
       </section>
       <main>
         <Preview clip={clips[index]} offset={t - startOf(index)} playing={playing} volume={volume}

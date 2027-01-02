@@ -4,7 +4,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem('cutroom-chat'
 
 const PROVIDERS = { claude: 'Claude', gemini: 'Gemini', codex: 'Codex' };
 
-export default function Assistant() {
+export default function Assistant({ onStatus }) {
   const [chat, setChat] = useState(load);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,6 +22,10 @@ export default function Assistant() {
   const preferred = { claude: 'claude-sonnet-5-6', gemini: 'gemini-flash-latest' }[provider];
   const model = list.find(m => m[0] === models[provider])?.[0] ?? list.find(m => m[0] === preferred)?.[0] ?? list[0]?.[0];
   const nameOf = id => list.find(m => m[0] === id)?.[1] ?? id ?? 'No model';
+  // Tell the top bar which AI is selected and whether it is connected
+  const active = !!current?.connected;
+  const label = `${PROVIDERS[provider]}${active && model ? ` · ${nameOf(model)}` : ''}`;
+  useEffect(() => { onStatus({ checking: !current, active, label }); }, [!current, active, label]);
   useEffect(() => { try { localStorage.setItem('cutroom-chat', JSON.stringify(chat.slice(-50))); } catch {} }, [chat]);
   const say = (who, message) => setChat(c => [...c, { who, message }]);
 

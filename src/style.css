@@ -71,3 +71,5 @@ button:disabled { opacity: .5; cursor: default; }
 .assistant details.picker > summary { display: inline-block; }
 .assistant details.picker > div { display: flex; flex-direction: column; top: auto; bottom: 100%; width: 100%; max-height: 260px; overflow: auto; }
 .assistant details.picker button { justify-content: flex-start; flex-shrink: 0; } .picker small { color: var(--dim); }
+.ai-status { border-radius: 999px; white-space: nowrap; } .ai-status small { color: var(--dim); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; } .dot.live { background: #22c55e; box-shadow: 0 0 6px #22c55e; } .dot.wait { background: #9a9bb5; }
